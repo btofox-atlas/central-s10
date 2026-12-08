@@ -37,6 +37,8 @@ class EscutaActivity : Activity() {
     private lateinit var bPular: Button
     private lateinit var bParar: Button
     private var passo = -1
+    private var livre = false
+    private lateinit var bLivre: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,6 +64,8 @@ class EscutaActivity : Activity() {
 
         bComecar = botao("2. Começar a gravação guiada") { comecar() }
         raiz.addView(bComecar)
+        bLivre = botao("3. Gravar andando (pneus)") { comecarLivre() }
+        raiz.addView(bLivre)
         tPasso = tv("", 30f, Color.rgb(255, 210, 90), true).apply { setPadding(0, px(14), 0, px(14)); gravity = Gravity.CENTER }
         raiz.addView(tPasso)
         val linha = LinearLayout(this)
@@ -87,8 +91,8 @@ class EscutaActivity : Activity() {
             tEstado.text = (if (Obd.carroResponde) "🟢 " else if (Obd.conectado) "🟡 " else "⚪ ") + Obd.estado
             val gravando = Obd.escutando && passo >= 0
             bFeito.isEnabled = gravando; bPular.isEnabled = gravando; bParar.isEnabled = Obd.escutando
-            bAchar.isEnabled = !Obd.escutando; bComecar.isEnabled = !Obd.escutando
-            if (Obd.escutando && passo >= 0) {
+            bAchar.isEnabled = !Obd.escutando; bComecar.isEnabled = !Obd.escutando; bLivre.isEnabled = !Obd.escutando
+            if (Obd.escutando && (passo >= 0 || livre)) {
                 val mud = Obd.mudaramAgora().take(8)
                 tVivo.text = buildString {
                     append("${Obd.qtdQuadros} mensagens · ${Obd.ids.size} IDs\n\n")
@@ -111,6 +115,19 @@ class EscutaActivity : Activity() {
             if (melhor != null) Prefs.setSwcanProto(this, melhor)
             tRede.text = (if (melhor != null) "✓ Achei: protocolo STP $melhor\n\n" else "❌ Não passou nada em nenhum protocolo.\n\n") + rel.lines().joinToString("\n") { it.take(90) }
         }
+    }
+
+    /** Gravação livre: só ouve, sem passos. Para pegar o que só aparece andando (pressão dos pneus). */
+    private fun comecarLivre() {
+        val p = Prefs.swcanProto(this).ifEmpty { tRede.text = "Faça o passo 1 primeiro (achar a rede)."; return }
+        livre = true
+        Obd.iniciarEscuta(p) { msg ->
+            livre = false
+            tPasso.text = "⏹ $msg"
+            tVivo.text = "O arquivo fica no rádio (pasta obd). O Claude consegue baixar pelo PC."
+        }
+        Obd.marcar("gravação livre (andando)")
+        tPasso.text = "🔴 Gravando…\nDirija uns 10 minutos (passe de 40 km/h). Ao chegar, toque em ⏹ Parar."
     }
 
     private fun comecar() {
