@@ -228,6 +228,11 @@ class InicioActivity : Activity() {
                 colors = intArrayOf(Color.argb(90, 0, 190, 255), Color.TRANSPARENT)
                 gradientRadius = px(330f).toFloat()
             }
+            // o brilho some antes da borda (senão vira um quadrado azul quando a área é pequena)
+            addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
+                val raio = minOf(r - l, b - t) * 0.5f
+                if (raio > 0) (v.background as GradientDrawable).gradientRadius = raio
+            }
         }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // Foto ou S10 em 3D (segure o dedo em cima para trocar)
         val imagem = ImageView(this).apply {
@@ -575,8 +580,8 @@ class InicioActivity : Activity() {
         // Waze nos 40% de cima; o painel inteiro da S10 embaixo (a S10 3D ocupa o espaço que sobrar)
         col.setPadding(px(24f), if (on) TelaDividida.fundoWaze(this) + px(10f) else px(24f), px(24f), px(if (on) 12f else 20f))
         avisoWaze.visibility = if (on) View.VISIBLE else View.GONE
-        tHora.tam(if (on) 60f else 84f)
-        tVel.tam(if (on) 110f else 150f)
+        tHora.tam(if (on) 56f else 84f)
+        tVel.tam(if (on) 92f else 150f)
         for (v in listOf(tData, tObd, tCarro)) v.tam(if (on) 20f else 22f)
         tClima.visibility = if (on) View.GONE else View.VISIBLE        // no modo Waze o clima vai junto da data
         // botões: no modo Waze uma fileira só, baixa
