@@ -118,8 +118,17 @@ class MainActivity : Activity() {
         secao("Waze em tela dividida")
         texto("Toque abaixo: o app tenta abrir o Waze na metade de cima e a tela da S10 embaixo. " +
             "Se o rádio não aceitar, o Waze só abre em tela cheia (nada estraga).")
-        botao("🧪  Testar Waze em tela dividida") { TelaDividida.abrirWaze(this) }
+        botao("🧪  Testar Waze em cima (janela)") { TelaDividida.abrirWaze(this) }
         if (TelaDividida.resultado.isNotBlank()) texto("Último teste: " + TelaDividida.resultado)
+        texto("O que este rádio aceita:\n" + TelaDividida.diagnostico(this))
+        if (!TelaDividida.flutuantePossivel(this)) {
+            texto("Para tentar a janela flutuante: toque abaixo, procure e LIGUE \"Ativar janelas de forma livre\" " +
+                "(ou \"Enable freeform windows\") e \"Forçar atividades a serem redimensionáveis\". Depois DESLIGUE e LIGUE o rádio e teste de novo.")
+            botao("⚙  Abrir as opções do desenvolvedor") {
+                try { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+                catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            }
+        }
 
         secao("Navegação")
         val interna = Prefs.navInterna(this)

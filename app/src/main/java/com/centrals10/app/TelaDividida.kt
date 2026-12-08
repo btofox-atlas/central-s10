@@ -1,70 +1,83 @@
 package com.centrals10.app
 
+import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 
 /**
- * Rádio: abre o Waze na metade de cima da tela (tela dividida do Android) e a tela da S10 embaixo.
+ * Rádio: tenta mostrar o Waze junto com a tela da S10, em vez de tela cheia.
+ * 1) janela flutuante (modo "forma livre" do Android): o Waze abre num retângulo na parte de cima;
+ * 2) tela dividida (o Android do rádio ignorou no teste da 0.21).
  * O Android não tem um jeito "oficial" para um app comum pedir isso; usa as mesmas opções que a tela de
- * apps recentes usa (modo de janela 3 = tela dividida, parte principal). Se o rádio não aceitar,
- * o Waze só abre em tela cheia, como sempre.
+ * apps recentes usa. Se o rádio não aceitar, o Waze só abre em tela cheia, como sempre.
  */
 object TelaDividida {
     private const val TAG = "CentralS10"
-    private const val MODO_DIVIDIDA_PRINCIPAL = 3   // WINDOWING_MODE_SPLIT_SCREEN_PRIMARY (Android 9-11)
+    private const val MODO_FLUTUANTE = 5             // WINDOWING_MODE_FREEFORM
+    private const val MODO_DIVIDIDA_PRINCIPAL = 3    // WINDOWING_MODE_SPLIT_SCREEN_PRIMARY (Android 9-11)
     const val PKG_WAZE = "com.waze"
 
     /** Último resultado do teste, para mostrar na tela. */
     @Volatile var resultado = ""
 
-    /** Opções "abrir em tela dividida, em cima". Null se o Android não deixar. */
-    private fun opcoesDividida(): Bundle? = try {
-        val o = ActivityOptions.makeBasic()
-        // reflexão "por dentro" (o Android 10 bloqueia o acesso direto a funções escondidas)
-        val getDeclared = Class::class.java.getMethod("getDeclaredMethod", String::class.java, arrayOf<Class<*>>()::class.java)
-        val m1 = getDeclared.invoke(ActivityOptions::class.java, "setLaunchWindowingMode", arrayOf<Class<*>>(Int::class.javaPrimitiveType!!)) as java.lang.reflect.Method
-        m1.isAccessible = true
-        m1.invoke(o, MODO_DIVIDIDA_PRINCIPAL)
-        try {
-            val m2 = getDeclared.invoke(ActivityOptions::class.java, "setSplitScreenCreateMode", arrayOf<Class<*>>(Int::class.javaPrimitiveType!!)) as java.lang.reflect.Method
-            m2.isAccessible = true
-            m2.invoke(o, 0)   // em cima / à esquerda
-        } catch (_: Exception) { }
-        o.toBundle()
-    } catch (e: Exception) {
-        Log.w(TAG, "tela dividida: $e")
-        null
+    /** O que o Android do rádio diz que aceita (para mostrar embaixo do botão). */
+    fun diagnostico(c: Context): String {
+        val pm = c.packageManager
+        val am = c.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        fun sn(b: Boolean) = if (b) "sim" else "não"
+        val livreRecurso = pm.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT)
+        val livreAjuste = Settings.Global.getInt(c.contentResolver, "enable_freeform_support", 0) == 1
+        val forcar = Settings.Global.getInt(c.contentResolver, "force_resizable_activities", 0) == 1
+        return "Janela flutuante: recurso ${sn(livreRecurso)}, ligada nas opções do desenvolvedor ${sn(livreAjuste)}\n" +
+            "Forçar apps redimensionáveis: ${sn(forcar)}\n" +
+            "Imagem sobre imagem (PiP): ${sn(pm.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))}\n" +
+            "Rádio com pouca memória (sem várias janelas): ${sn(am.isLowRamDevice)}"
     }
 
-    /**
-     * Abre [intentWaze] (ou o Waze normal) em cima e, logo depois, a tela inicial da S10 embaixo.
-     * Devolve false se nem deu para pedir a tela dividida.
-     */
+    fun flutuantePossivel(c: Context) =
+        c.packageManager.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT) ||
+            Settings.Global.getInt(c.contentResolver, "enable_freeform_support", 0) == 1
+
+    /** Chama uma função escondida do ActivityOptions (reflexão "por dentro": o Android 10 bloqueia o acesso direto). */
+    private fun chamar(o: ActivityOptions, nome: String, valor: Int): Boolean = try {
+        val getDeclared = Class::class.java.getMethod("getDeclaredMethod", String::class.java, arrayOf<Class<*>>()::class.java)
+        val m = getDeclared.invoke(ActivityOptions::class.java, nome, arrayOf<Class<*>>(Int::class.javaPrimitiveType!!)) as java.lang.reflect.Method
+        m.isAccessible = true
+        m.invoke(o, valor)
+        true
+    } catch (e: Exception) { Log.w(TAG, "$nome: $e"); false }
+
+    /** Abre o Waze numa janela na parte de cima da tela (ou em tela dividida). */
     fun abrirWaze(c: Context, intentWaze: Intent? = null): Boolean {
         val i = (intentWaze ?: c.packageManager.getLaunchIntentForPackage(PKG_WAZE) ?: run {
             resultado = "⚠️ Waze não está instalado"; return false
         }).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val op = opcoesDividida()
+        val m = c.resources.displayMetrics
+        val o = ActivityOptions.makeBasic()
+        val modo: String
+        if (flutuantePossivel(c)) {
+            // metade de cima da tela, deixando a hora/velocidade da S10 aparecendo embaixo
+            o.setLaunchBounds(Rect(0, 0, m.widthPixels, (m.heightPixels * 0.55).toInt()))
+            chamar(o, "setLaunchWindowingMode", MODO_FLUTUANTE)
+            modo = "janela flutuante"
+        } else {
+            chamar(o, "setLaunchWindowingMode", MODO_DIVIDIDA_PRINCIPAL)
+            chamar(o, "setSplitScreenCreateMode", 0)
+            modo = "tela dividida"
+        }
         return try {
-            if (op == null) { c.startActivity(i); resultado = "⚠️ O Android do rádio não deixou pedir a tela dividida"; return false }
-            c.startActivity(i, op)
-            resultado = "Pedido enviado… veja se o Waze ficou em cima"
-            // a S10 na outra metade
-            Handler(Looper.getMainLooper()).postDelayed({
-                try {
-                    c.startActivity(Intent(c, InicioActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT))
-                } catch (_: Exception) { }
-            }, 1500)
+            c.startActivity(i, o.toBundle())
+            resultado = "Pedi $modo. Se o Waze abriu em tela cheia, o rádio não aceitou."
             true
         } catch (e: Exception) {
-            Log.w(TAG, "tela dividida: $e")
-            resultado = "⚠️ Não aceitou: ${e.message}"
+            Log.w(TAG, "waze dividido: $e")
+            resultado = "⚠️ Não aceitou ($modo): ${e.message}"
             try { c.startActivity(i) } catch (_: Exception) { }
             false
         }
