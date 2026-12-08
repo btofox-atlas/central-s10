@@ -32,4 +32,26 @@ object Prefs {
 
     fun ultimoDestino(c: Context): String? = sp(c).getString("ultimo_destino", null)
     fun setUltimoDestino(c: Context, s: String) = sp(c).edit().putString("ultimo_destino", s).apply()
+
+    // ---------- Avisos (notificações do celular no rádio) ----------
+    val APPS_PADRAO = setOf("com.whatsapp", "com.whatsapp.w4b")
+
+    /** Celular: de quais apps as notificações vão para o rádio. */
+    fun appsAvisos(c: Context): Set<String> = sp(c).getStringSet("apps_avisos", APPS_PADRAO) ?: APPS_PADRAO
+    fun setAppsAvisos(c: Context, v: Set<String>) = sp(c).edit().putStringSet("apps_avisos", HashSet(v)).apply()
+    fun avisosLigados(c: Context): Boolean = sp(c).getBoolean("avisos_ligados", true)
+    fun setAvisosLigados(c: Context, v: Boolean) = sp(c).edit().putBoolean("avisos_ligados", v).apply()
+    /** Celular: só manda quando está no carro (Bluetooth do carro conectado). */
+    fun avisosSoNoCarro(c: Context): Boolean = sp(c).getBoolean("avisos_so_carro", true)
+    fun setAvisosSoNoCarro(c: Context, v: Boolean) = sp(c).edit().putBoolean("avisos_so_carro", v).apply()
+    /** Celular: está conectado no Bluetooth do carro agora. */
+    fun noCarro(c: Context): Boolean = sp(c).getBoolean("no_carro", false)
+    fun setNoCarro(c: Context, v: Boolean) = sp(c).edit().putBoolean("no_carro", v).apply()
+
+    /** Rádio: mostra o texto da mensagem (ou só "Mensagem de Fulano"). */
+    fun avisoTexto(c: Context): Boolean = sp(c).getBoolean("aviso_texto", true)
+    fun setAvisoTexto(c: Context, v: Boolean) = sp(c).edit().putBoolean("aviso_texto", v).apply()
+    /** Rádio: lê o aviso em voz alta. */
+    fun avisoVoz(c: Context): Boolean = sp(c).getBoolean("aviso_voz", false)
+    fun setAvisoVoz(c: Context, v: Boolean) = sp(c).edit().putBoolean("aviso_voz", v).apply()
 }

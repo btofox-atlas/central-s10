@@ -1,0 +1,102 @@
+package com.centrals10.app
+
+import android.app.Notification
+import android.app.Person
+import android.content.ComponentName
+import android.content.Context
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import android.util.Log
+import org.json.JSONObject
+
+/**
+ * Celular: lê as notificações dos apps escolhidos (WhatsApp…) e manda para o rádio mostrar.
+ * Se a mensagem tiver um link de mapa ou coordenadas, manda junto o destino ("Ir para lá").
+ */
+class AvisosService : NotificationListenerService() {
+    private lateinit var trabalho: Handler
+    private val ultimos = HashMap<String, String>()   // chave da notificação -> último texto enviado
+
+    override fun onCreate() {
+        super.onCreate()
+        trabalho = Handler(HandlerThread("avisos").apply { start() }.looper)
+    }
+
+    override fun onDestroy() {
+        trabalho.looper.quitSafely()
+        super.onDestroy()
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        try { tratar(sbn) } catch (e: Exception) { Log.w(TAG, "aviso: $e") }
+    }
+
+    private fun tratar(sbn: StatusBarNotification) {
+        if (Prefs.modo(this) != Prefs.MODO_CELULAR || !Prefs.avisosLigados(this)) return
+        if (sbn.packageName !in Prefs.appsAvisos(this)) return
+        if (Prefs.avisosSoNoCarro(this) && !(Prefs.noCarro(this) || GpsCelularService.ativo)) return
+        val n = sbn.notification
+        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
+        if (n.category == Notification.CATEGORY_PROGRESS || n.category == Notification.CATEGORY_CALL) return
+
+        val ex = n.extras
+        val nomeApp = nomeDoApp(sbn.packageName)
+        var titulo = (ex.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
+            ?: ex.getCharSequence(Notification.EXTRA_TITLE))?.toString()?.trim() ?: ""
+        var texto = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim() ?: ""
+
+        // Conversas (MessagingStyle): pega só a última mensagem e quem mandou.
+        @Suppress("DEPRECATION")
+        val msgs = ex.getParcelableArray(Notification.EXTRA_MESSAGES)
+        (msgs?.lastOrNull() as? Bundle)?.let { ultima ->
+            ultima.getCharSequence("text")?.let { texto = it.toString().trim() }
+            @Suppress("DEPRECATION")
+            val quem = ultima.getCharSequence("sender")?.toString()
+                ?: (if (Build.VERSION.SDK_INT >= 28) (ultima.getParcelable<Person>("sender_person"))?.name?.toString() else null)
+            if (!quem.isNullOrBlank() && quem != titulo) titulo = if (titulo.isBlank()) quem else "$titulo · $quem"
+        }
+
+        if (texto.isBlank() || titulo.equals(nomeApp, ignoreCase = true)) return
+        // O WhatsApp republica a mesma notificação várias vezes: manda só o que é novo.
+        synchronized(ultimos) {
+            if (ultimos[sbn.key] == texto) return
+            ultimos[sbn.key] = texto
+            if (ultimos.size > 200) ultimos.clear()
+        }
+
+        val app = sbn.packageName
+        trabalho.post {
+            val msg = JSONObject()
+                .put("tipo", "aviso")
+                .put("app", app)
+                .put("appNome", nomeApp)
+                .put("titulo", titulo)
+                .put("texto", texto)
+            try {
+                Interpretador.destinoNaMensagem(texto)?.let { msg.put("destino", it.paraJson()) }
+            } catch (_: Exception) {}
+            try { Rede.enviar(this, msg) } catch (e: Exception) { Log.w(TAG, "aviso não foi: $e") }
+        }
+    }
+
+    private fun nomeDoApp(pkg: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Exception) { pkg }
+
+    companion object {
+        private const val TAG = "CentralS10"
+
+        /** O usuário já deu a permissão "Acesso às notificações"? */
+        fun permitido(c: Context): Boolean {
+            val lista = Settings.Secure.getString(c.contentResolver, "enabled_notification_listeners") ?: return false
+            val eu = ComponentName(c, AvisosService::class.java).flattenToString()
+            return lista.split(':').any { it == eu }
+        }
+    }
+}

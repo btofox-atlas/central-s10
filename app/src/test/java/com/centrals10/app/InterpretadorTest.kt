@@ -46,4 +46,18 @@ class InterpretadorTest {
         val d = Interpretador.interpretar("-23.5505, -46.6333")
         perto(-23.5505, d.lat); perto(-46.6333, d.lon)
     }
+
+    @Test fun mensagemComLinkDoMaps() {
+        val d = Interpretador.destinoNaMensagem("To aqui ó https://www.google.com/maps/place/X/@-24.9,-50.1,17z/data=!3d-24.94417!4d-50.10118 vem")!!
+        perto(-24.94417, d.lat); perto(-50.10118, d.lon)
+    }
+
+    @Test fun mensagemComCoordenadas() {
+        val d = Interpretador.destinoNaMensagem("fica em -24.94417, -50.10118 perto do posto")!!
+        perto(-24.94417, d.lat)
+    }
+
+    @Test fun mensagemSemLugar() {
+        assertNull(Interpretador.destinoNaMensagem("bom dia, chego às 10.30, ok? link https://youtube.com/x"))
+    }
 }

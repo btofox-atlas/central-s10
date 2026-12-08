@@ -72,6 +72,27 @@ object Interpretador {
         return Destino(tudo, null, null, null)
     }
 
+    private val reMapa = Regex("""(?i)(maps\.app\.goo\.gl|goo\.gl/maps|google\.[a-z.]+/maps|maps\.google\.|waze\.com)""")
+    private val reCoordSolta = Regex("""(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})""")
+
+    /**
+     * Procura um lugar dentro de uma mensagem (WhatsApp etc.): link de mapa ou coordenadas.
+     * Devolve null se a mensagem não tem nada de localização. Pode usar a internet (links curtos).
+     */
+    fun destinoNaMensagem(texto: String): Destino? {
+        for (m in reUrl.findAll(texto)) {
+            val url = m.value.trimEnd(')', '.', ',', ';')
+            if (!reMapa.containsMatchIn(url)) continue
+            val d = try { interpretar(url) } catch (_: Exception) { continue }
+            if (d.temCoordenadas || d.consulta.isNotBlank() && !d.consulta.startsWith("http")) return d
+        }
+        reCoordSolta.find(reUrl.replace(texto, " "))?.let {
+            val lat = it.groupValues[1].toDouble(); val lon = it.groupValues[2].toDouble()
+            if (lat in -90.0..90.0 && lon in -180.0..180.0) return Destino("", lat, lon, null)
+        }
+        return null
+    }
+
     /** geo:lat,lon  |  geo:0,0?q=lat,lon(Nome)  |  geo:0,0?q=Rua X, 123 */
     fun deGeo(geo: String): Destino {
         val d = decodificar(geo)

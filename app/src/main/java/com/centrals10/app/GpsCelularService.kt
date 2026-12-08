@@ -123,10 +123,12 @@ class GpsCelularService : Service(), LocationListener {
 /** Liga/desliga o envio do GPS quando o celular conecta/desconecta do Bluetooth do carro escolhido. */
 class CarroBluetoothReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
-        if (Prefs.modo(c) != Prefs.MODO_CELULAR || !Prefs.gpsAuto(c)) return
+        if (Prefs.modo(c) != Prefs.MODO_CELULAR) return
         @Suppress("DEPRECATION")
         val dev = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
         if (dev.address != Prefs.btCarro(c)) return
+        Prefs.setNoCarro(c, intent.action == BluetoothDevice.ACTION_ACL_CONNECTED)
+        if (!Prefs.gpsAuto(c)) return
         when (intent.action) {
             BluetoothDevice.ACTION_ACL_CONNECTED -> GpsCelularService.ligar(c)
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> GpsCelularService.desligar(c)

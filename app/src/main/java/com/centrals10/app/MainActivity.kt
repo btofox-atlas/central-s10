@@ -48,6 +48,13 @@ class MainActivity : Activity() {
 
     private fun tratarIntent(i: Intent?) {
         if (i?.getBooleanExtra(EXTRA_ABRIR_ULTIMO, false) == true) abrirUltimo()
+        i?.getStringExtra(EXTRA_DESTINO)?.let { j ->
+            i.removeExtra(EXTRA_DESTINO)
+            try {
+                Prefs.setUltimoDestino(this, j)
+                Navegar.abrir(this, Destino.deJson(JSONObject(j)))
+            } catch (_: Exception) {}
+        }
     }
 
     private var statusGps: TextView? = null
@@ -61,6 +68,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         montar()
+        if (obdPendente) { obdPendente = false; buscarObd() }
         procurarAtualizacao(silencioso = true)
         raiz.postDelayed(atualizarStatus, 1000)
     }
@@ -118,6 +126,27 @@ class MainActivity : Activity() {
         }
         texto("Na tela que abrir, toque em \"Selecionar app de local fictício\" e escolha Central S10. " +
             "Assim o Waze usa o GPS do celular quando ele está no carro, e o do rádio quando não está.")
+
+        secao("Avisos do celular (WhatsApp…)")
+        texto("As mensagens aparecem num cartão em cima do Waze" +
+            if (Settings.canDrawOverlays(this)) "." else " (precisa da permissão 1 acima).")
+        val mostrarTexto = Prefs.avisoTexto(this)
+        botao("Mostrar o texto da mensagem: " + if (mostrarTexto) "SIM" else "NÃO (só quem mandou)") {
+            Prefs.setAvisoTexto(this, !mostrarTexto); montar()
+        }
+        val voz = Prefs.avisoVoz(this)
+        botao("Ler em voz alta: " + if (voz) "SIM" else "NÃO") { Prefs.setAvisoVoz(this, !voz); montar() }
+        botaoPequeno("Mostrar um aviso de teste") {
+            AvisoTela.mostrar(this, JSONObject().put("appNome", "Teste").put("titulo", "Central S10")
+                .put("texto", "Assim aparecem as mensagens do celular.")
+                .put("destino", Destino("Carambeí, PR").paraJson()))
+        }.also { raiz.addView(it) }
+
+        secao("Adaptador OBD (teste)")
+        texto("Ligue o vLinker na tomada OBD com a chave ligada e toque abaixo. " +
+            "Mostra se o Android do rádio enxerga o adaptador (só procura, não mexe no carro).")
+        obdSaida = texto(obdTexto)
+        botao("🔎  Procurar adaptador OBD (15 s)") { buscarObd() }
 
         rodape()
     }
@@ -191,6 +220,32 @@ class MainActivity : Activity() {
             botaoPequeno("⏹ Parar") { GpsCelularService.desligar(this); raiz.postDelayed({ montar() }, 800) },
         )
 
+        secao("Avisos no rádio")
+        texto("As mensagens do WhatsApp aparecem na tela do rádio. Se tiver link de mapa, aparece \"Ir para lá\".")
+        val leitura = AvisosService.permitido(this)
+        botao((if (leitura) "✓ " else "1. ") + "Permitir ler as notificações") {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+        if (!leitura) texto("Se o Central S10 aparecer apagado: Configurações › Aplicativos › Central S10 › ⋮ (canto de cima) › " +
+            "\"Permitir configurações restritas\", e tente de novo.")
+        val apps = Prefs.appsAvisos(this)
+        botao("Apps: " + apps.joinToString(", ") { nomeApp(it) }.ifBlank { "nenhum" }) { escolherApps() }
+        val soCarro = Prefs.avisosSoNoCarro(this)
+        botao("Só quando estiver no carro: " + if (soCarro) "SIM" else "NÃO (sempre)") {
+            Prefs.setAvisosSoNoCarro(this, !soCarro); montar()
+        }
+        val ligados = Prefs.avisosLigados(this)
+        botao("Avisos: " + if (ligados) "LIGADOS" else "DESLIGADOS") { Prefs.setAvisosLigados(this, !ligados); montar() }
+        val stAviso = texto("")
+        botaoPequeno("Mandar aviso de teste ao rádio") {
+            stAviso.text = "Enviando…"
+            emSegundoPlano({
+                val r = Rede.enviar(this, JSONObject().put("tipo", "aviso").put("appNome", "Teste")
+                    .put("titulo", "Celular").put("texto", "Se apareceu no rádio, os avisos funcionam ✓"))
+                if (r.optBoolean("ok")) "✅ Enviado. Apareceu no rádio?" else "⚠️ O rádio recusou (atualize o rádio para a 0.3)"
+            }) { stAviso.text = it }
+        }.also { raiz.addView(it) }
+
         secao("Permissões (uma vez só)")
         val instalar = Atualizador.podeInstalar(this)
         botao((if (instalar) "✓ " else "") + "Deixar o app se atualizar") { startActivity(Atualizador.telaPermissao(this)) }
@@ -199,6 +254,41 @@ class MainActivity : Activity() {
     }
 
     private fun tem(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    private fun nomeApp(pkg: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Exception) { pkg.substringAfterLast('.') }
+
+    @Suppress("DEPRECATION")
+    private fun escolherApps() {
+        val principais = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val lista = packageManager.queryIntentActivities(principais, 0)
+            .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
+            .distinctBy { it.first }
+            .filter { it.first != packageName }
+            .sortedBy { it.second.lowercase() }
+        val escolhidos = Prefs.appsAvisos(this).toMutableSet()
+        val marcados = lista.map { it.first in escolhidos }.toBooleanArray()
+        AlertDialog.Builder(this)
+            .setTitle("Quais apps aparecem no rádio?")
+            .setMultiChoiceItems(lista.map { it.second }.toTypedArray(), marcados) { _, i, marcado ->
+                if (marcado) escolhidos += lista[i].first else escolhidos -= lista[i].first
+            }
+            .setPositiveButton("Salvar") { _, _ -> Prefs.setAppsAvisos(this, escolhidos); montar() }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private var obdSaida: TextView? = null
+    private var obdTexto = ""
+    private var obdPendente = false
+    private fun buscarObd() {
+        val faltam = if (Build.VERSION.SDK_INT >= 31)
+            listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT).filterNot { tem(it) }
+        else listOf(Manifest.permission.ACCESS_FINE_LOCATION).filterNot { tem(it) }
+        if (faltam.isNotEmpty()) { requestPermissions(faltam.toTypedArray(), 5); return }
+        ObdBusca.procurar(this) { obdTexto = it; obdSaida?.text = it }
+    }
 
     @Suppress("MissingPermission")
     private fun escolherCarro() {
@@ -219,7 +309,13 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(codigo: Int, permissoes: Array<out String>, resultados: IntArray) {
         super.onRequestPermissionsResult(codigo, permissoes, resultados)
-        if (codigo == 4 && resultados.firstOrNull() == PackageManager.PERMISSION_GRANTED) escolherCarro() else montar()
+        val ok = resultados.isNotEmpty() && resultados.all { it == PackageManager.PERMISSION_GRANTED }
+        when {
+            codigo == 4 && ok -> escolherCarro()
+            codigo == 5 && ok -> obdPendente = true   // procura depois que a tela voltar (onResume)
+            codigo == 5 -> obdTexto = "⚠️ Sem a permissão de localização/Bluetooth o Android não deixa procurar."
+            else -> montar()
+        }
     }
 
     // ---------- Comum ----------
@@ -302,5 +398,6 @@ class MainActivity : Activity() {
 
     companion object {
         const val EXTRA_ABRIR_ULTIMO = "abrir_ultimo"
+        const val EXTRA_DESTINO = "destino"
     }
 }

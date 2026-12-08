@@ -85,6 +85,10 @@ class RadioService : Service() {
                         principal.post { abrirDestino(d) }
                         resposta.put("ok", true)
                     }
+                    "aviso" -> {
+                        principal.post { AvisoTela.mostrar(this, msg) }
+                        resposta.put("ok", true)
+                    }
                     else -> resposta.put("ok", false).put("erro", "tipo desconhecido")
                 }
                 resposta.put("versao", BuildConfig.VERSION_NAME)
