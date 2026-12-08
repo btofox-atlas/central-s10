@@ -130,7 +130,16 @@ object Obd {
     /** Procura o adaptador pelo nome (o vLinker MC+ muda de endereço a cada vez que liga). */
     private fun procurar(): BluetoothDevice? {
         val ad = adaptador() ?: run { estado = "Este aparelho não tem Bluetooth para apps"; return null }
-        if (!ad.isEnabled) { estado = "Bluetooth do Android desligado"; return null }
+        if (!ad.isEnabled) {
+            // O rádio às vezes desliga o Bluetooth do Android ao desligar a chave. No Android 10 o app pode religar.
+            estado = "Ligando o Bluetooth do Android…"
+            @Suppress("DEPRECATION")
+            val pediu = try { ad.enable() } catch (_: Exception) { false }
+            var n = 0
+            while (pediu && !ad.isEnabled && n++ < 20) Thread.sleep(500)
+            if (!ad.isEnabled) { estado = "Bluetooth do Android desligado (não consegui ligar)"; return null }
+            Thread.sleep(1500)
+        }
         if (app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             estado = "Falta a permissão de localização (abra a tela inicial)"; return null
         }
