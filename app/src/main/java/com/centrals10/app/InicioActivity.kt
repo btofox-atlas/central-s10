@@ -181,8 +181,12 @@ class InicioActivity : Activity() {
             background = caixa(Color.rgb(12, 18, 28)); visibility = View.GONE
             addView(txt("🧭", 64f).apply { gravity = Gravity.CENTER })
             addView(txt("Aqui fica o Waze", 30f, textoClaro, true).apply { gravity = Gravity.CENTER })
-            addView(txt("Waze fechado? Toque para mostrar a S10", 24f, neon).apply { gravity = Gravity.CENTER; setPadding(0, px(12f), 0, 0) })
-            setOnClickListener { TelaDividida.dispensado = true; checarWaze(true) }
+            addView(txt("Toque aqui para abrir o Waze", 26f, neon, true).apply { gravity = Gravity.CENTER; setPadding(0, px(12f), 0, 0) })
+            addView(txt("✕  Não quero o Waze agora: mostrar a S10", 22f, textoApagado).apply {
+                gravity = Gravity.CENTER; setPadding(px(20f), px(28f), px(20f), px(12f))
+                setOnClickListener { TelaDividida.dispensado = true; checarWaze(true) }
+            })
+            setOnClickListener { TelaDividida.abrirWaze(this@InicioActivity) }
         }
         raiz.addView(avisoWaze, FrameLayout.LayoutParams(MATCH_PARENT, TelaDividida.alturaWaze(this) - px(16f)).apply {
             gravity = Gravity.TOP; setMargins(px(16f), TelaDividida.barraStatus(this@InicioActivity) + px(8f), px(16f), 0)
@@ -309,7 +313,7 @@ class InicioActivity : Activity() {
             return tn
         }
         atalho("🧭", "Destino") { escolherDestino() }
-        atalho("🎵", "Spotify") { abrirMusica() }.also { blocosNormais += it.parent as View }
+        atalho("🗺", "Waze") { TelaDividida.abrirWaze(this) }
         atalho("📊", "Painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
         atalho("▦", "Apps") { abrirGaveta() }
         atalho("🚗", "Central S10") { startActivity(Intent(this, MainActivity::class.java)) }.also { blocosNormais += it.parent as View }
@@ -317,11 +321,13 @@ class InicioActivity : Activity() {
         col.addView(dock, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
         // Modo Waze: uma fileira só, botões baixos
         dockWaze = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
-        fun botaoWaze(t: String, acao: () -> Unit) = txt(t, 22f, textoClaro).apply {
+        fun botaoWaze(t: String, acao: () -> Unit) = txt(t, 20f, textoClaro).apply {
+            ellipsize = android.text.TextUtils.TruncateAt.END
             gravity = Gravity.CENTER; maxLines = 1
             background = caixa(Color.rgb(14, 30, 50)); setPadding(px(4f), px(14f), px(4f), px(14f))
             setOnClickListener { acao() }
         }.also { dockWaze.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(5f), 0, px(5f), 0) }) }
+        botaoWaze("🗺 Waze") { TelaDividida.abrirWaze(this) }
         botaoWaze("🧭 Destino") { escolherDestino() }
         tMsgsWaze = botaoWaze("💬 Mensagens") { abrirMensagens() }
         botaoWaze("📊 OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
