@@ -20,6 +20,7 @@ object Carroceria {
         @Volatile var alerta = false
         @Volatile var piscaHora = 0L      // última vez que vi seta/alerta ligado
         @Volatile var atualizado = 0L     // última mensagem da carroceria entendida
+        @Volatile var portaHora = 0L      // última mensagem de porta
 
         fun portaAberta(): Int? = portas.indices.firstOrNull { portas[it] == true }
         fun conhecido(agora: Long) = atualizado != 0L && agora - atualizado < 30 * 60_000L
@@ -37,10 +38,11 @@ object Carroceria {
         val b = try { bytes(dados) } catch (_: Exception) { return false }
         if (b.isEmpty()) return false
         when (id.uppercase()) {
-            "0C630040" -> e.portas[0] = b[0] and 1 == 1
-            "0C2F6040" -> e.portas[1] = b[0] and 1 == 1
-            "0C2F8040" -> e.portas[2] = b[0] and 1 == 1
-            "0C2FA040" -> e.portas[3] = b[0] and 1 == 1
+            "0C630040", "0C2F6040", "0C2F8040", "0C2FA040" -> {
+                val i = listOf("0C630040", "0C2F6040", "0C2F8040", "0C2FA040").indexOf(id.uppercase())
+                e.portas[i] = b[0] and 1 == 1
+                e.portaHora = agora
+            }
             "0C414040" -> { if (b.size < 2) return false; e.travado = b[1] and 1 == 1 }
             "1020C040" -> {
                 if (b.size < 4) return false

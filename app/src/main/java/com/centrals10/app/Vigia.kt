@@ -113,7 +113,8 @@ object Vigia {
         val agora = System.currentTimeMillis()
         val v = vel ?: 0.0
         e.portaAberta()?.let { p ->
-            if (v > 8) anotar(c, "porta_andando", "Porta ${Carroceria.NOMES_PORTAS[p]} aberta com o carro andando!", true, 1, falar = true)
+            // Só confia se a porta abriu há pouco (se perdi o "fechou", não quero alarme falso).
+            if (v > 8 && agora - e.portaHora < 10 * 60_000L) anotar(c, "porta_andando", "Porta ${Carroceria.NOMES_PORTAS[p]} aberta com o carro andando!", true, 1, falar = true)
         }
         // Seta piscando sem parar, com o carro andando rápido (o pisca-alerta não conta).
         val piscando = agora - e.piscaHora < 2500 && !e.alerta

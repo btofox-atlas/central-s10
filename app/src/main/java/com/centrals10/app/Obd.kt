@@ -455,7 +455,7 @@ object Obd {
             // Carro parado com os avisos ligados: fica quase sempre na carroceria (portas, travas) e no motor
             // só lê rotação, velocidade e tensão; o resto (temperatura, turbo...) a cada 20 s.
             val rapido = carroceriaAtiva() && (valores["vel"] ?: 0.0) < 5
-            val completa = !rapido || System.currentTimeMillis() - ultimaCompleta > 20_000
+            val completa = !rapido || System.currentTimeMillis() - ultimaCompleta > 60_000
             if (completa) ultimaCompleta = System.currentTimeMillis()
             if (!rapido && volta % 2 == 0) lerPressao()
             val parado = (rpm ?: 0.0) < 400
@@ -479,7 +479,7 @@ object Obd {
             // Avisos do carro: espia a rede da carroceria de tempos em tempos (portas, setas, luzes).
             espiarSePrecisar(rpm)
             // A cada 2 minutos, procura códigos novos (gravados e pendentes).
-            if (System.currentTimeMillis() - ultimaChecagem > 120_000) {
+            if (System.currentTimeMillis() - ultimaChecagem > (if (rapido) 600_000 else 120_000)) {
                 ultimaChecagem = System.currentTimeMillis()
                 try { Vigia.codigos(app, lerCodigosAgora(false)) } catch (_: Exception) {}
             }
@@ -512,7 +512,7 @@ object Obd {
         val proto = Prefs.swcanProto(app)
         val vel = valores["vel"] ?: 0.0
         // (intervalo no motor, tempo na carroceria)
-        val (cada, dur) = if (vel < 5) 0L to 8000L   // parado: quase sempre na carroceria
+        val (cada, dur) = if (vel < 5) 0L to 20_000L  // parado: quase sempre na carroceria
                           else 10_000L to 1500L       // andando: mais motor (vigia, turbo)
         if (System.currentTimeMillis() - espiadaFim < cada) return
         try {
@@ -720,8 +720,13 @@ object Obd {
         } finally {
             if (monitorAtivo && !caiu) {
                 // Qualquer tecla para o monitor (sem "\r", que repetiria o último comando).
-                synchronized(trava) { buffer.setLength(0) }
-                try { escrever("x"); esperarPrompt(10_000) } catch (_: Exception) {}
+                // Não joga fora o que ainda estava chegando: uma porta fechando pode estar ali.
+                try {
+                    escrever("x")
+                    val sobra = resto + esperarPrompt(10_000)
+                    val agora = System.currentTimeMillis()
+                    for (p in sobra.split('\r', '\n')) { val l = p.trim().trimStart('>'); if (l.isNotEmpty()) linha(agora, l) }
+                } catch (_: Exception) {}
                 monitorAtivo = false
                 esvaziar()
             }
