@@ -69,6 +69,9 @@ class InicioActivity : Activity() {
     private lateinit var avisoWaze: View
     private val iconesDock = ArrayList<View>()
     private lateinit var faixa: LinearLayout
+    private lateinit var gradeDock: GridLayout
+    private val blocosNormais = ArrayList<View>()   // somem no modo Waze
+    private lateinit var blocoAmpliar: View          // só no modo Waze
     private var modoWaze = false
     private var ultimaChecagemWaze = 0L
     private lateinit var painelMsgs: View
@@ -179,7 +182,7 @@ class InicioActivity : Activity() {
             setOnClickListener { TelaDividida.dispensado = true; checarWaze(true) }
         }
         raiz.addView(avisoWaze, FrameLayout.LayoutParams(MATCH_PARENT, TelaDividida.alturaWaze(this) - px(16f)).apply {
-            gravity = Gravity.TOP; setMargins(px(16f), px(16f), px(16f), 0)
+            gravity = Gravity.TOP; setMargins(px(16f), TelaDividida.barraStatus(this@InicioActivity) + px(8f), px(16f), 0)
         })
 
         // --- Topo: hora, data, clima e OBD à esquerda; velocidade à direita ---
@@ -280,7 +283,7 @@ class InicioActivity : Activity() {
 
         // --- Atalhos ---
         val dock = GridLayout(this).apply { columnCount = 3 }
-        this.dock = dock
+        this.dock = dock; gradeDock = dock
         fun atalho(icone: String, nome: String, acao: () -> Unit): TextView {
             val b = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
@@ -296,11 +299,13 @@ class InicioActivity : Activity() {
             return tn
         }
         atalho("🧭", "Destino") { escolherDestino() }
-        atalho("🎵", "Spotify") { abrirMusica() }
+        atalho("🎵", "Spotify") { abrirMusica() }.also { blocosNormais += it.parent as View }
         atalho("📊", "Painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
         atalho("▦", "Apps") { abrirGaveta() }
-        atalho("🚗", "Central S10") { startActivity(Intent(this, MainActivity::class.java)) }
+        atalho("🚗", "Central S10") { startActivity(Intent(this, MainActivity::class.java)) }.also { blocosNormais += it.parent as View }
         tMsgs = atalho("💬", "Mensagens") { abrirMensagens() }
+        blocoAmpliar = atalho("⤢", "Waze grande") { TelaDividida.ampliar(this) }.parent as View
+        blocoAmpliar.visibility = View.GONE
         col.addView(dock, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
 
         // --- Gaveta com todos os apps (por cima de tudo) ---
@@ -343,7 +348,8 @@ class InicioActivity : Activity() {
         override fun run() {
             val agora = Date()
             tHora.text = fmtHora.format(agora)
-            tData.text = fmtData.format(agora).replaceFirstChar { it.uppercase() }
+            tData.text = fmtData.format(agora).replaceFirstChar { it.uppercase() } +
+                (if (modoWaze && tClima.text.isNotBlank()) "  ·  " + tClima.text else "")
             atualizarObd()
             val p = ultimaPos
             val velObd = Obd.valor("vel")
@@ -552,14 +558,18 @@ class InicioActivity : Activity() {
     private fun aplicarModoWaze(on: Boolean) {
         modoWaze = on
         // Waze nos 40% de cima; o painel inteiro da S10 embaixo (a S10 3D ocupa o espaço que sobrar)
-        col.setPadding(px(28f), if (on) TelaDividida.alturaWaze(this) + px(6f) else px(24f), px(28f), px(20f))
+        col.setPadding(px(24f), if (on) TelaDividida.fundoWaze(this) + px(10f) else px(24f), px(24f), px(if (on) 12f else 20f))
         avisoWaze.visibility = if (on) View.VISIBLE else View.GONE
         tHora.tam(if (on) 60f else 84f)
         tVel.tam(if (on) 110f else 150f)
-        for (v in listOf(tData, tClima, tObd, tCarro)) v.tam(if (on) 20f else 22f)
-        tClima.tam(if (on) 24f else 34f)
+        for (v in listOf(tData, tObd, tCarro)) v.tam(if (on) 20f else 22f)
+        tClima.visibility = if (on) View.GONE else View.VISIBLE        // no modo Waze o clima vai junto da data
         for (v in iconesDock) v.visibility = if (on) View.GONE else View.VISIBLE
-        if (on) BotaoWaze.mostrar(this) else faixa.visibility = View.GONE
+        // botões: uma fileira só (Destino, OBD, Apps, Mensagens, Waze grande)
+        for (v in blocosNormais) v.visibility = if (on) View.GONE else View.VISIBLE
+        blocoAmpliar.visibility = if (on) View.VISIBLE else View.GONE
+        gradeDock.columnCount = if (on) 5 else 3
+        if (!on) faixa.visibility = View.GONE
         atualizarObd()
     }
 

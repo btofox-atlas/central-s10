@@ -30,6 +30,15 @@ object TelaDividida {
     /** Altura (px) da janela do Waze. */
     fun alturaWaze(c: Context) = (c.resources.displayMetrics.heightPixels * FRACAO).toInt()
 
+    /** Altura da barra de status do Android (a janela do Waze fica logo abaixo dela). */
+    fun barraStatus(c: Context): Int {
+        val id = c.resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) c.resources.getDimensionPixelSize(id) else 0
+    }
+
+    /** Onde termina a janela do Waze (px, de cima da tela). */
+    fun fundoWaze(c: Context) = barraStatus(c) + alturaWaze(c)
+
     /** Último resultado do teste, para mostrar na tela. */
     @Volatile var resultado = ""
     /** Quando o app abriu o Waze na janela (para o modo Waze da tela inicial sem o "acesso ao uso"). */
@@ -107,7 +116,7 @@ object TelaDividida {
         val modo: String
         if (flutuantePossivel(c)) {
             // metade de cima da tela, deixando a hora/velocidade da S10 aparecendo embaixo
-            o.setLaunchBounds(Rect(0, 0, m.widthPixels, alturaWaze(c)))
+            o.setLaunchBounds(Rect(0, barraStatus(c), m.widthPixels, fundoWaze(c)))
             chamar(o, "setLaunchWindowingMode", MODO_FLUTUANTE)
             modo = "janela flutuante"
         } else {
@@ -118,7 +127,7 @@ object TelaDividida {
         return try {
             c.startActivity(i, o.toBundle())
             abertoEm = System.currentTimeMillis(); dispensado = false; ampliado = false
-            if (modo == "janela flutuante") BotaoWaze.mostrar(c)
+            BotaoWaze.esconder()
             resultado = "Pedi $modo. Se o Waze abriu em tela cheia, o rádio não aceitou."
             true
         } catch (e: Exception) {
@@ -134,7 +143,7 @@ object TelaDividida {
         val i = c.packageManager.getLaunchIntentForPackage(PKG_WAZE)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return
         val o = ActivityOptions.makeBasic()
         chamar(o, "setLaunchWindowingMode", 1)   // WINDOWING_MODE_FULLSCREEN
-        try { c.startActivity(i, o.toBundle()); ampliado = true } catch (e: Exception) { Log.w(TAG, "ampliar: $e") }
+        try { c.startActivity(i, o.toBundle()); ampliado = true; BotaoWaze.mostrar(c) } catch (e: Exception) { Log.w(TAG, "ampliar: $e") }
     }
 
     /** ⤡: volta o Waze para a janela de cima. */
