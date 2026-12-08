@@ -45,10 +45,12 @@ class GpsCelularService : Service(), LocationListener {
             stopSelf(); return
         }
         ativo = true
+        instancia = this
         fio = HandlerThread("gps-envio").apply { start() }
         envio = Handler(fio.looper)
         socket = DatagramSocket()
         envio.post(acharRadio)
+        envio.postDelayed(sincronizar, 3000)
         try {
             val lm = getSystemService(LOCATION_SERVICE) as LocationManager
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, mainLooper)
@@ -67,6 +69,55 @@ class GpsCelularService : Service(), LocationListener {
             } catch (_: Exception) { }
             if (ipRadio == null) envio.postDelayed(this, 20_000L)
         }
+    }
+
+    // ---------- música e respostas (pergunta ao rádio a cada 2 s) ----------
+    private var midiaAntes = ""
+    private var navAntes = ""
+    private val resultados = org.json.JSONArray()
+
+    private val sincronizar = object : Runnable {
+        override fun run() {
+            val ip = Prefs.ipRadio(this@GpsCelularService)
+            if (ip != null) try {
+                val pedido = JSONObject().put("tipo", "sync")
+                synchronized(resultados) {
+                    pedido.put("resultados", org.json.JSONArray(resultados.toString()))
+                    while (resultados.length() > 0) resultados.remove(0)
+                }
+                val r = Rede.mandar(ip, pedido)
+                r.optJSONObject("midia")?.let { mostrarMidia(it, r.optString("nav")) }
+                val resp = r.optJSONArray("respostas")
+                if (resp != null) for (i in 0 until resp.length()) {
+                    val o = resp.getJSONObject(i)
+                    val erro = AvisosService.responder(this@GpsCelularService, o.optString("chave"), o.optString("texto"))
+                    synchronized(resultados) {
+                        resultados.put(JSONObject().put("id", o.optLong("id")).put("ok", erro == null).put("erro", erro ?: ""))
+                    }
+                }
+            } catch (_: Exception) { }
+            envio.postDelayed(this, 2000)
+        }
+    }
+
+    /** Comando de música vindo dos botões da notificação. */
+    fun midia(acao: String) {
+        if (!::envio.isInitialized) return
+        envio.post {
+            val ip = Prefs.ipRadio(this) ?: return@post
+            try {
+                val r = Rede.mandar(ip, JSONObject().put("tipo", "midia").put("acao", acao))
+                r.optJSONObject("midia")?.let { mostrarMidia(it, navAntes) }
+            } catch (_: Exception) { }
+        }
+    }
+
+    private fun mostrarMidia(m: JSONObject, nav: String) {
+        val chave = m.toString() + nav
+        if (chave == midiaAntes) return
+        midiaAntes = chave; navAntes = nav
+        val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+        nm.notify(10, notificacao(m, nav))
     }
 
     override fun onLocationChanged(l: Location) {
@@ -88,27 +139,49 @@ class GpsCelularService : Service(), LocationListener {
 
     override fun onDestroy() {
         ativo = false
+        instancia = null
         try { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(this) } catch (_: Exception) {}
         if (::fio.isInitialized) fio.quitSafely()
         socket?.close()
         super.onDestroy()
     }
 
-    private fun notificacao(): Notification {
+    /** Notificação fixa: vira o controle da música do rádio (⏮ ⏯ ⏭) quando o rádio responde. */
+    private fun notificacao(m: JSONObject? = null, nav: String = ""): Notification {
         val abrir = PendingIntent.getActivity(this, 11, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return RadioService.construtor(this)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setContentTitle("GPS do celular → rádio da S10")
-            .setContentText("Mandando a localização para o Waze do rádio")
+        val b = RadioService.construtor(this)
+            .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentIntent(abrir)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+        if (m == null) {
+            return b.setSmallIcon(android.R.drawable.ic_menu_mylocation)
+                .setContentTitle("Central S10 no carro")
+                .setContentText("Mandando o GPS para o rádio")
+                .build()
+        }
+        fun botao(icone: Int, rotulo: String, acao: String, cod: Int) = Notification.Action.Builder(
+            android.graphics.drawable.Icon.createWithResource(this, icone), rotulo,
+            PendingIntent.getBroadcast(this, cod, Intent(this, MidiaReceiver::class.java).setAction(acao),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build()
+        val tocando = m.optBoolean("tocando")
+        val titulo = m.optString("titulo").ifBlank { "Rádio da S10" }
+        val sub = listOf(m.optString("artista"), nav).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Toque ▶ para tocar" }
+        return b.setContentTitle(titulo)
+            .setContentText(sub)
+            .addAction(botao(android.R.drawable.ic_media_previous, "Anterior", "anterior", 21))
+            .addAction(botao(if (tocando) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                if (tocando) "Pausar" else "Tocar", "play", 22))
+            .addAction(botao(android.R.drawable.ic_media_next, "Próxima", "proxima", 23))
+            .setStyle(Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2))
             .build()
     }
 
     companion object {
         private const val TAG = "CentralS10"
         @Volatile var ativo = false; private set
+        @Volatile var instancia: GpsCelularService? = null; private set
 
         fun ligar(c: Context) {
             val i = Intent(c, GpsCelularService::class.java)
@@ -117,6 +190,16 @@ class GpsCelularService : Service(), LocationListener {
         }
 
         fun desligar(c: Context) { c.stopService(Intent(c, GpsCelularService::class.java)) }
+    }
+}
+
+/** Botões de música da notificação do celular. */
+class MidiaReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, intent: Intent) {
+        val a = intent.action ?: return
+        val s = GpsCelularService.instancia
+        if (s != null) s.midia(a)
+        else Thread { try { Rede.enviar(c, JSONObject().put("tipo", "midia").put("acao", a)) } catch (_: Exception) {} }.start()
     }
 }
 

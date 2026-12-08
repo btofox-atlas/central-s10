@@ -115,8 +115,15 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
 
-        secao("Abrir a rota no")
+        secao("Navegação")
+        val interna = Prefs.navInterna(this)
+        botao((if (interna) "● " else "○ ") + "Mapa na tela inicial (não sai da tela da S10)") { Prefs.setNavInterna(this, true); montar() }
+        botao((if (!interna) "● " else "○ ") + "Abrir no Waze/Maps") { Prefs.setNavInterna(this, false); montar() }
+        val vozNav = Prefs.navVoz(this)
+        botao("Instruções em voz alta: " + if (vozNav) "SIM" else "NÃO") { Prefs.setNavVoz(this, !vozNav); montar() }
+        texto("O mapa da tela inicial não tem trânsito em tempo real; nele tem o botão \"Waze\" para abrir a mesma rota no Waze.")
         val nav = Prefs.appNav(this)
+        texto("App de fora (botão Waze e opção acima):")
         linha(
             botaoPequeno((if (nav == Prefs.NAV_WAZE) "● " else "○ ") + "Waze") { Prefs.setAppNav(this, Prefs.NAV_WAZE); montar() },
             botaoPequeno((if (nav == Prefs.NAV_MAPS) "● " else "○ ") + "Google Maps") { Prefs.setAppNav(this, Prefs.NAV_MAPS); montar() },
@@ -213,6 +220,21 @@ class MainActivity : Activity() {
                 if (r.optBoolean("ok")) "Enviado ✓  ${d.descricao()}" else "Recusado: ${r.optString("erro")}"
             }) { status.text = it; if (it.startsWith("Enviado")) campo.setText("") }
         }
+
+        secao("Música do rádio")
+        texto("Controle o Spotify do rádio por aqui. No carro, a notificação do Central S10 também vira o controle (⏮ ⏯ ⏭).")
+        val stMidia = texto("")
+        fun midia(acao: String) {
+            stMidia.text = "…"
+            emSegundoPlano({
+                val m = Rede.enviar(this, JSONObject().put("tipo", "midia").put("acao", acao)).optJSONObject("midia")
+                    ?: return@emSegundoPlano "⚠️ Atualize o rádio"
+                (if (m.optBoolean("tocando")) "▶ " else "⏸ ") + m.optString("titulo").ifBlank { "nada tocando" } +
+                    m.optString("artista").let { if (it.isBlank()) "" else " · $it" }
+            }) { stMidia.text = it }
+        }
+        linha(botaoPequeno("⏮") { midia("anterior") }, botaoPequeno("⏯") { midia("play") }, botaoPequeno("⏭") { midia("proxima") })
+        midia("estado")
 
         secao("Rádio")
         val ipSalvo = Prefs.ipRadio(this)

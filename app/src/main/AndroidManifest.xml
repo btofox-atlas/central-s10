@@ -153,6 +153,10 @@
         </service>
 
         <receiver
+            android:name=".MidiaReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".InstalarReceiver"
             android:exported="false" />
     </application>

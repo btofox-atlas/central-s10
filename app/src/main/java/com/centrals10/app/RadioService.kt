@@ -42,6 +42,7 @@ class RadioService : Service() {
         startForeground(1, notificacaoFixa())
         iniciarServidor()
         GpsRadio.iniciar(this)
+        Midia.iniciar(this)
         Obd.iniciar(this)
         ServidorPc.iniciar(this)
         principal.postDelayed(verificarAtualizacao, 60_000L)    // 1 min depois de ligar
@@ -90,8 +91,20 @@ class RadioService : Service() {
                         resposta.put("ok", true)
                     }
                     "aviso" -> {
-                        principal.post { AvisoTela.mostrar(this, msg) }
+                        principal.post {
+                            val m = if (msg.has("app")) Mensagens.adicionar(msg) else null
+                            AvisoTela.mostrar(this, msg, m)
+                        }
                         resposta.put("ok", true)
+                    }
+                    "midia" -> {
+                        val a = msg.optString("acao")
+                        if (a.isNotBlank() && a != "estado") { Midia.acao(a); Thread.sleep(400) }
+                        resposta.put("ok", true).put("midia", Midia.estado())
+                    }
+                    "sync" -> {
+                        resposta.put("ok", true).put("midia", Midia.estado()).put("respostas", Mensagens.sync(msg))
+                        Navegador.resumoChegada()?.let { resposta.put("nav", it) }
                     }
                     else -> resposta.put("ok", false).put("erro", "tipo desconhecido")
                 }

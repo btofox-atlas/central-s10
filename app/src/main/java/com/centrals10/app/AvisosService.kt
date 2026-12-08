@@ -71,9 +71,18 @@ class AvisosService : NotificationListenerService() {
         }
 
         val app = sbn.packageName
+        // botão "Responder" do WhatsApp (com campo de texto): guarda para responder pelo rádio
+        val resp = n.actions?.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }
+        val chave = synchronized(acoes) {
+            val k = "m" + (++contador)
+            if (resp != null) { acoes[k] = resp; while (acoes.size > 60) acoes.remove(acoes.keys.first()) }
+            k
+        }
         trabalho.post {
             val msg = JSONObject()
                 .put("tipo", "aviso")
+                .put("chave", chave)
+                .put("responder", resp != null)
                 .put("app", app)
                 .put("appNome", nomeApp)
                 .put("titulo", titulo)
@@ -91,6 +100,21 @@ class AvisosService : NotificationListenerService() {
 
     companion object {
         private const val TAG = "CentralS10"
+        private val acoes = LinkedHashMap<String, Notification.Action>()
+        private var contador = 0L
+
+        /** Responde a mensagem [chave] com [texto] usando o botão "Responder" da notificação. */
+        fun responder(c: Context, chave: String, texto: String): String? {
+            val a = synchronized(acoes) { acoes[chave] } ?: return "a notificação já sumiu do celular"
+            return try {
+                val intent = android.content.Intent()
+                val dados = Bundle()
+                for (ri in a.remoteInputs) dados.putCharSequence(ri.resultKey, texto)
+                android.app.RemoteInput.addResultsToIntent(a.remoteInputs, intent, dados)
+                a.actionIntent.send(c, 0, intent)
+                null
+            } catch (e: Exception) { e.message ?: e.toString() }
+        }
 
         /** O usuário já deu a permissão "Acesso às notificações"? */
         fun permitido(c: Context): Boolean {

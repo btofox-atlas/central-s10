@@ -93,4 +93,22 @@ object Prefs {
     }
     fun setPartida(c: Context, v: Float, hora: Long) =
         sp(c).edit().putFloat("partida_v", v).putLong("partida_hora", hora).apply()
+
+    // ---------- Navegação dentro do app ----------
+    /** Rádio: "Ir para lá" abre o mapa da própria tela inicial (true) ou o Waze/Maps (false). */
+    fun navInterna(c: Context): Boolean = sp(c).getBoolean("nav_interna", true)
+    fun setNavInterna(c: Context, v: Boolean) = sp(c).edit().putBoolean("nav_interna", v).apply()
+    /** Rádio: instruções da rota em voz alta. */
+    fun navVoz(c: Context): Boolean = sp(c).getBoolean("nav_voz", true)
+    fun setNavVoz(c: Context, v: Boolean) = sp(c).edit().putBoolean("nav_voz", v).apply()
+    /** Rádio: últimos destinos (JSON), o mais novo primeiro. */
+    fun destinosRecentes(c: Context): List<Destino> = try {
+        val a = org.json.JSONArray(sp(c).getString("destinos_recentes", "[]"))
+        (0 until a.length()).map { Destino.deJson(a.getJSONObject(it)) }
+    } catch (_: Exception) { emptyList() }
+    fun addDestinoRecente(c: Context, d: Destino) {
+        val lista = (listOf(d) + destinosRecentes(c).filter { it.descricao() != d.descricao() }).take(8)
+        val a = org.json.JSONArray(); lista.forEach { a.put(it.paraJson()) }
+        sp(c).edit().putString("destinos_recentes", a.toString()).apply()
+    }
 }

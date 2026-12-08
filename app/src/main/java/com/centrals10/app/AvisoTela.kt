@@ -37,7 +37,7 @@ object AvisoTela {
     private var ttsPronto = false
     private var proximoId = 100
 
-    fun mostrar(c: Context, msg: JSONObject) {
+    fun mostrar(c: Context, msg: JSONObject, m: Mensagens.Msg? = null) {
         val app = msg.optString("appNome", "Celular")
         val titulo = msg.optString("titulo")
         val texto = if (Prefs.avisoTexto(c)) msg.optString("texto") else "Mensagem nova"
@@ -47,10 +47,10 @@ object AvisoTela {
         // Avisos do carro falam sempre (só o texto); mensagens do celular só se a voz estiver ligada.
         if (msg.optBoolean("falar")) falar(c, msg.optString("texto"))
         else if (Prefs.avisoVoz(c)) falar(c, "$app. $titulo. $texto")
-        if (Settings.canDrawOverlays(c)) cartao(c, app, titulo, texto, destino)
+        if (Settings.canDrawOverlays(c)) cartao(c, app, titulo, texto, destino, m)
     }
 
-    private fun cartao(c: Context, app: String, titulo: String, texto: String, destino: Destino?) {
+    private fun cartao(c: Context, app: String, titulo: String, texto: String, destino: Destino?, m: Mensagens.Msg?) {
         fechar(c)
         val d = c.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
@@ -72,6 +72,23 @@ object AvisoTela {
             text = texto; textSize = 24f; setTextColor(Color.WHITE); maxLines = 5
             setPadding(0, dp(6), 0, dp(6))
         })
+        if (m != null && m.podeResponder) {
+            // respostas rápidas (o celular manda pelo WhatsApp)
+            val resp = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+            val st = TextView(c).apply { textSize = 16f; setTextColor(Color.rgb(255, 200, 80)) }
+            for (t in Mensagens.sugestoes().take(3)) {
+                resp.addView(Button(c).apply {
+                    text = t; textSize = 15f; isAllCaps = false; maxLines = 2
+                    setOnClickListener {
+                        Mensagens.responder(m, t)
+                        st.text = "Resposta: \"$t\" (o celular envia)"
+                        principal.postDelayed({ fechar(c) }, 2500)
+                    }
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            }
+            caixa.addView(resp)
+            caixa.addView(st)
+        }
         val botoes = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
         if (destino != null) {
             botoes.addView(Button(c).apply {
@@ -104,7 +121,7 @@ object AvisoTela {
         try {
             wm.addView(caixa, p)
             vista = caixa
-            principal.postDelayed({ if (vista === caixa) fechar(c) }, if (destino != null) 30_000L else 12_000L)
+            principal.postDelayed({ if (vista === caixa) fechar(c) }, if (destino != null || m?.podeResponder == true) 30_000L else 12_000L)
         } catch (_: Exception) { }
     }
 

@@ -63,9 +63,13 @@ class InicioActivity : Activity() {
     private lateinit var bPlay: TextView
     private lateinit var gaveta: View
     private lateinit var gradeApps: GridLayout
+    private lateinit var mapa: MapaView
+    private lateinit var painelMsgs: View
+    private lateinit var listaMsgs: LinearLayout
+    private lateinit var tMsgs: TextView
+    private var mostrar3dAgora: (() -> Unit)? = null
 
     private var ultimaPos: Location? = null
-    private var controle: MediaController? = null
 
     // ---------- Cores ----------
     private val fundo = Color.rgb(8, 12, 20)
@@ -89,11 +93,14 @@ class InicioActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         gaveta.visibility = View.GONE   // tocar em "Início" fecha a lista de apps
+        painelMsgs.visibility = View.GONE
+        atualizarCentro()
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (gaveta.visibility == View.VISIBLE) gaveta.visibility = View.GONE
+        if (painelMsgs.visibility == View.VISIBLE) painelMsgs.visibility = View.GONE
         // Sendo a tela inicial, "voltar" não sai dela.
     }
 
@@ -103,12 +110,15 @@ class InicioActivity : Activity() {
         ligarGps()
         ligarMusica()
         h.post(clima)
+        Navegador.ouvir(ouvNav); Mensagens.ouvir(ouvMsgs)
+        atualizarCentro(); atualizarMsgs()
     }
 
     override fun onPause() {
         h.removeCallbacksAndMessages(null)
         desligarGps()
         desligarMusica()
+        Navegador.pararDeOuvir(ouvNav); Mensagens.pararDeOuvir(ouvMsgs)
         super.onPause()
     }
 
@@ -186,8 +196,18 @@ class InicioActivity : Activity() {
         s10.aoSegurar = { Prefs.setS10Em3d(this, false); mostrar3d(false) }
         imagem.setOnLongClickListener { Prefs.setS10Em3d(this, true); mostrar3d(true); true }
         mostrar3d(Prefs.s10Em3d(this))
+        mostrar3dAgora = { mostrar3d(Prefs.s10Em3d(this)) }
         foto.addView(imagem, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(px(10f), px(6f), px(10f), px(6f)) })
         foto.addView(s10, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // Mapa da navegação (no lugar da S10 enquanto navega)
+        mapa = MapaView(this).apply {
+            visibility = View.GONE
+            clipToOutline = true
+            background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = px(22f).toFloat() }
+            aoEncerrar = { Navegador.encerrar() }
+            aoAbrirWaze = { Navegador.destino?.let { Navegar.abrirExterno(this@InicioActivity, it) } }
+        }
+        foto.addView(mapa, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(0, px(8f), 0, px(4f)) })
         col.addView(foto, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         // --- Cards do carro ---
@@ -224,36 +244,33 @@ class InicioActivity : Activity() {
         fun botaoMidia(s: String, acao: () -> Unit) = txt(s, 44f, neon).apply {
             gravity = Gravity.CENTER; setPadding(px(16f), px(4f), px(16f), px(4f)); setOnClickListener { acao() }
         }.also { player.addView(it) }
-        botaoMidia("⏮") { controle?.transportControls?.skipToPrevious() ?: abrirMusica() }
-        bPlay = botaoMidia("▶") {
-            val c = controle
-            if (c == null) abrirMusica()
-            else if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause()
-            else c.transportControls.play()
-        }
-        botaoMidia("⏭") { controle?.transportControls?.skipToNext() ?: abrirMusica() }
+        botaoMidia("⏮") { Midia.acao("anterior") }
+        bPlay = botaoMidia("▶") { Midia.acao("play") }
+        botaoMidia("⏭") { Midia.acao("proxima") }
         col.addView(player, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(12f) })
 
         // --- Atalhos ---
         val dock = GridLayout(this).apply { columnCount = 3 }
-        fun atalho(icone: String, nome: String, acao: () -> Unit) {
+        fun atalho(icone: String, nome: String, acao: () -> Unit): TextView {
             val b = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 background = caixa(Color.rgb(14, 30, 50)); setPadding(0, px(12f), 0, px(12f))
                 setOnClickListener { acao() }
             }
             b.addView(txt(icone, 36f).apply { gravity = Gravity.CENTER })
-            b.addView(txt(nome, 22f, textoClaro).apply { gravity = Gravity.CENTER })
+            val tn = txt(nome, 22f, textoClaro).apply { gravity = Gravity.CENTER }
+            b.addView(tn)
             dock.addView(b, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply {
                 width = 0; setMargins(px(5f), px(5f), px(5f), px(5f))
             })
+            return tn
         }
-        atalho("🧭", "Waze") { abrirApp("com.waze") ?: abrirApp("com.google.android.apps.maps") }
+        atalho("🧭", "Destino") { escolherDestino() }
         atalho("🎵", "Spotify") { abrirMusica() }
         atalho("📊", "Painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
         atalho("▦", "Apps") { abrirGaveta() }
         atalho("🚗", "Central S10") { startActivity(Intent(this, MainActivity::class.java)) }
-        atalho("⚙", "Ajustes") { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        tMsgs = atalho("💬", "Mensagens") { abrirMensagens() }
         col.addView(dock, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
 
         // --- Gaveta com todos os apps (por cima de tudo) ---
@@ -270,6 +287,20 @@ class InicioActivity : Activity() {
         g.addView(rolagem, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         gaveta = g
         raiz.addView(g, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        // --- Painel de mensagens (por cima de tudo) ---
+        listaMsgs = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(20f), px(10f), px(20f), px(20f)) }
+        val pm = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.argb(245, 6, 10, 18))
+            visibility = View.GONE; isClickable = true
+        }
+        val cabM = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(px(28f), px(24f), px(20f), 0); gravity = Gravity.CENTER_VERTICAL }
+        cabM.addView(txt("Mensagens", 40f, textoClaro, true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        cabM.addView(txt("✕", 48f, neon).apply { setPadding(px(20f), 0, px(20f), 0); setOnClickListener { pm.visibility = View.GONE } })
+        pm.addView(cabM)
+        pm.addView(ScrollView(this).apply { addView(listaMsgs) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        painelMsgs = pm
+        raiz.addView(pm, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         setContentView(raiz)
     }
@@ -403,13 +434,7 @@ class InicioActivity : Activity() {
     }
 
     // ================= Música =================
-    private val ouvinteSessoes = MediaSessionManager.OnActiveSessionsChangedListener { lista -> escolherControle(lista) }
-
-    private val cbMidia = object : MediaController.Callback() {
-        override fun onMetadataChanged(m: MediaMetadata?) = mostrarMusica()
-        override fun onPlaybackStateChanged(s: PlaybackState?) = mostrarMusica()
-        override fun onSessionDestroyed() { controle = null; mostrarMusica() }
-    }
+    private val ouvMidia: () -> Unit = { mostrarMusica() }
 
     private fun ligarMusica() {
         if (!AvisosService.permitido(this)) {
@@ -419,42 +444,27 @@ class InicioActivity : Activity() {
             return
         }
         tMusica.setOnClickListener { abrirMusica() }
-        try {
-            val msm = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
-            val eu = ComponentName(this, AvisosService::class.java)
-            msm.addOnActiveSessionsChangedListener(ouvinteSessoes, eu)
-            escolherControle(msm.getActiveSessions(eu))
-        } catch (_: Exception) { }
-    }
-
-    private fun desligarMusica() {
-        try { (getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager).removeOnActiveSessionsChangedListener(ouvinteSessoes) } catch (_: Exception) {}
-        controle?.unregisterCallback(cbMidia)
-    }
-
-    private fun escolherControle(lista: List<MediaController>?) {
-        controle?.unregisterCallback(cbMidia)
-        // Prefere quem está tocando; senão, o primeiro da lista.
-        controle = lista?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: lista?.firstOrNull()
-        controle?.registerCallback(cbMidia, h)
+        Midia.iniciar(this)
+        Midia.ouvir(ouvMidia)
         mostrarMusica()
     }
 
+    private fun desligarMusica() = Midia.pararDeOuvir(ouvMidia)
+
     private fun mostrarMusica() {
-        val c = controle
-        val md = c?.metadata
-        val titulo = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        val c = Midia.controle
+        val titulo = Midia.titulo
         if (c == null || titulo.isNullOrBlank()) {
             tMusica.text = "Nenhuma música tocando"; tArtista.text = "Toque para abrir o Spotify"; bPlay.text = "▶"
             return
         }
         tMusica.text = titulo
-        tArtista.text = md.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: nomeDoApp(c.packageName)
-        bPlay.text = if (c.playbackState?.state == PlaybackState.STATE_PLAYING) "⏸" else "▶"
+        tArtista.text = Midia.artista ?: nomeDoApp(c.packageName)
+        bPlay.text = if (Midia.tocando) "⏸" else "▶"
     }
 
     private fun abrirMusica() {
-        controle?.packageName?.let { if (abrirApp(it) != null) return }
+        Midia.controle?.packageName?.let { if (abrirApp(it) != null) return }
         abrirApp("com.spotify.music") ?: aviso("Spotify não está instalado")
     }
 
@@ -497,6 +507,91 @@ class InicioActivity : Activity() {
     }
 
     private fun aviso(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
+
+    // ================= Navegação =================
+    private val ouvNav: () -> Unit = { atualizarCentro() }
+    private var navMostrando = false
+
+    /** Mostra o mapa no lugar da S10 enquanto estiver navegando. */
+    private fun atualizarCentro() {
+        val nav = Navegador.ativo
+        if (nav == navMostrando) return
+        navMostrando = nav
+        mapa.visibility = if (nav) View.VISIBLE else View.GONE
+        if (nav) {
+            (mapa.parent as FrameLayout).let { f -> for (i in 0 until f.childCount) f.getChildAt(i).let { if (it !== mapa && i > 0) it.visibility = View.GONE } }
+        } else mostrar3dAgora?.invoke()
+        mapa.invalidate()
+    }
+
+    /** Escolher destino no próprio rádio: digitar ou tocar num recente. */
+    private fun escolherDestino() {
+        val caixa = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(24f), px(10f), px(24f), 0) }
+        val campo = android.widget.EditText(this).apply {
+            hint = "Endereço, cidade ou lugar"; tam(30f); setSingleLine()
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO
+        }
+        caixa.addView(campo)
+        var dialogo: android.app.AlertDialog? = null
+        fun ir(d: Destino) { dialogo?.dismiss(); Navegar.abrir(this, d) }
+        campo.setOnEditorActionListener { _, _, _ -> val t = campo.text.toString().trim(); if (t.isNotBlank()) ir(Destino(t)); true }
+        val recentes = Prefs.destinosRecentes(this)
+        if (recentes.isNotEmpty()) caixa.addView(txt("Recentes", 22f, textoApagado).apply { setPadding(0, px(16f), 0, px(4f)) })
+        for (d in recentes) caixa.addView(txt("📍 " + d.descricao(), 28f, textoClaro).apply {
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, px(12f), 0, px(12f)); setOnClickListener { ir(d) }
+        })
+        val b = android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Para onde?")
+            .setView(ScrollView(this).apply { addView(caixa) })
+            .setPositiveButton("Ir") { _, _ -> val t = campo.text.toString().trim(); if (t.isNotBlank()) Navegar.abrir(this, Destino(t)) }
+            .setNeutralButton("Abrir o Waze") { _, _ -> abrirApp("com.waze") ?: abrirApp("com.google.android.apps.maps") }
+        if (Navegador.ativo) b.setNegativeButton("Encerrar rota") { _, _ -> Navegador.encerrar() }
+        else b.setNegativeButton("Cancelar", null)
+        dialogo = b.show()
+    }
+
+    // ================= Mensagens =================
+    private val ouvMsgs: () -> Unit = { atualizarMsgs() }
+
+    private fun atualizarMsgs() {
+        val n = Mensagens.naoLidas
+        tMsgs.text = if (n > 0) "Mensagens ($n)" else "Mensagens"
+        tMsgs.setTextColor(if (n > 0) Color.rgb(61, 220, 132) else textoClaro)
+        if (painelMsgs.visibility == View.VISIBLE) montarMsgs()
+    }
+
+    private fun abrirMensagens() {
+        Mensagens.naoLidas = 0
+        painelMsgs.visibility = View.VISIBLE
+        atualizarMsgs()
+    }
+
+    private val fmtMsg = SimpleDateFormat("HH:mm", Locale("pt", "BR"))
+
+    private fun montarMsgs() {
+        listaMsgs.removeAllViews()
+        val todas = Mensagens.todas()
+        if (todas.isEmpty()) listaMsgs.addView(txt("Nenhuma mensagem ainda. As do WhatsApp aparecem aqui quando o celular está no carro.", 26f, textoApagado))
+        if (!Mensagens.celularPerto) listaMsgs.addView(txt("⚠️ Celular não conectado: respostas só funcionam com ele no carro (Bluetooth) e no Wi-Fi.", 22f, Color.rgb(255, 190, 60)).apply { setPadding(0, 0, 0, px(10f)) })
+        for (m in todas) {
+            val c = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; background = caixa(); setPadding(px(20f), px(14f), px(20f), px(14f))
+            }
+            c.addView(txt("${fmtMsg.format(Date(m.hora))} · ${m.app} · ${m.titulo}", 22f, Color.rgb(61, 220, 132), true))
+            c.addView(txt(m.texto, 28f, textoClaro).apply { setPadding(0, px(6f), 0, px(6f)) })
+            if (m.resposta != null) c.addView(txt("↩ ${m.resposta}  ${m.situacao}", 22f, textoApagado))
+            val linhaB = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            fun bot(t: String, f: () -> Unit) = linhaB.addView(txt(t, 22f, neon).apply {
+                background = caixa(Color.rgb(14, 30, 50)); gravity = Gravity.CENTER; maxLines = 2
+                setPadding(px(12f), px(12f), px(12f), px(12f)); setOnClickListener { f() }
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(4f), px(6f), px(4f), 0) })
+            if (m.podeResponder) for (t in Mensagens.sugestoes().take(3)) bot(t) { Mensagens.responder(m, t) }
+            m.destino?.let { d -> bot("🧭 Ir para lá") { painelMsgs.visibility = View.GONE; Navegar.abrir(this, d) } }
+            if (linhaB.childCount > 0) c.addView(linhaB)
+            listaMsgs.addView(c, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(12f) })
+        }
+    }
 
     companion object {
         /** Liga a opção "tela inicial" só no rádio (no celular ela fica desligada). */
