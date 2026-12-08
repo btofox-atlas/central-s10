@@ -122,6 +122,14 @@ class InicioActivity : Activity() {
         super.onPause()
     }
 
+    override fun onMultiWindowModeChanged(dividida: Boolean) {
+        super.onMultiWindowModeChanged(dividida)
+        if (dividida) {
+            TelaDividida.resultado = "✅ Funcionou: Waze em cima e a S10 embaixo"
+            aviso("✅ Tela dividida funcionou")
+        }
+    }
+
     override fun onRequestPermissionsResult(codigo: Int, p: Array<out String>, r: IntArray) {
         super.onRequestPermissionsResult(codigo, p, r)
         ligarGps()
@@ -545,7 +553,7 @@ class InicioActivity : Activity() {
             .setTitle("Para onde?")
             .setView(ScrollView(this).apply { addView(caixa) })
             .setPositiveButton("Ir") { _, _ -> val t = campo.text.toString().trim(); if (t.isNotBlank()) Navegar.abrir(this, Destino(t)) }
-            .setNeutralButton("Abrir o Waze") { _, _ -> abrirApp("com.waze") ?: abrirApp("com.google.android.apps.maps") }
+            .setNeutralButton("Waze em cima") { _, _ -> TelaDividida.abrirWaze(this) }
         if (Navegador.ativo) b.setNegativeButton("Encerrar rota") { _, _ -> Navegador.encerrar() }
         else b.setNegativeButton("Cancelar", null)
         dialogo = b.show()

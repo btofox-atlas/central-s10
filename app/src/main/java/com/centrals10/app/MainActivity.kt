@@ -115,6 +115,12 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
 
+        secao("Waze em tela dividida")
+        texto("Toque abaixo: o app tenta abrir o Waze na metade de cima e a tela da S10 embaixo. " +
+            "Se o rádio não aceitar, o Waze só abre em tela cheia (nada estraga).")
+        botao("🧪  Testar Waze em tela dividida") { TelaDividida.abrirWaze(this) }
+        if (TelaDividida.resultado.isNotBlank()) texto("Último teste: " + TelaDividida.resultado)
+
         secao("Navegação")
         val interna = Prefs.navInterna(this)
         botao((if (interna) "● " else "○ ") + "Mapa na tela inicial (não sai da tela da S10)") { Prefs.setNavInterna(this, true); montar() }
