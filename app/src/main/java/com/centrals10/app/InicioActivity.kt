@@ -173,10 +173,21 @@ class InicioActivity : Activity() {
                 gradientRadius = px(330f).toFloat()
             }
         }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        foto.addView(ImageView(this).apply {
+        // Foto ou S10 em 3D (segure o dedo em cima para trocar)
+        val imagem = ImageView(this).apply {
             setImageResource(R.drawable.s10); scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
-        }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(px(10f), px(6f), px(10f), px(6f)) })
+        }
+        val s10 = S10View(this)
+        fun mostrar3d(sim: Boolean) {
+            s10.visibility = if (sim) View.VISIBLE else View.GONE
+            imagem.visibility = if (sim) View.GONE else View.VISIBLE
+        }
+        s10.aoSegurar = { Prefs.setS10Em3d(this, false); mostrar3d(false) }
+        imagem.setOnLongClickListener { Prefs.setS10Em3d(this, true); mostrar3d(true); true }
+        mostrar3d(Prefs.s10Em3d(this))
+        foto.addView(imagem, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(px(10f), px(6f), px(10f), px(6f)) })
+        foto.addView(s10, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         col.addView(foto, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         // --- Cards do carro ---

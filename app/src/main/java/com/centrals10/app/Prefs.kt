@@ -70,6 +70,9 @@ object Prefs {
     /** Rádio: protocolo STN da rede da carroceria (SW-CAN), achado pelo modo escuta. */
     fun swcanProto(c: Context): String = sp(c).getString("swcan_proto", "") ?: ""
     fun setSwcanProto(c: Context, v: String) = sp(c).edit().putString("swcan_proto", v).apply()
+    /** Rádio: tela inicial com a S10 em 3D (ou a foto). */
+    fun s10Em3d(c: Context): Boolean = sp(c).getBoolean("s10_3d", true)
+    fun setS10Em3d(c: Context, v: Boolean) = sp(c).edit().putBoolean("s10_3d", v).apply()
     /** Rádio: avisos do carro (porta aberta andando, seta esquecida, luzes acesas), espiando a carroceria. */
     fun avisosCarro(c: Context): Boolean = sp(c).getBoolean("avisos_carro", true)
     fun setAvisosCarro(c: Context, v: Boolean) = sp(c).edit().putBoolean("avisos_carro", v).apply()
