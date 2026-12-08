@@ -61,6 +61,10 @@ object ServidorPc {
                             append("conectado: ").append(Obd.conectado).append("  carro: ").append(Obd.carroResponde)
                                 .append("  protocolo: ").append(Obd.protocolo).append("  escutando: ").append(Obd.escutando).append('\n')
                             append("ultimo erro: ").append(Obd.ultimoErro ?: "-").append('\n')
+                            append("versao: ").append(BuildConfig.VERSION_NAME).append('\n')
+                            val e = Carroceria.estado
+                            append("carroceria: ").append(Carroceria.resumo(e, System.currentTimeMillis()) ?: "?")
+                                .append("  portas=").append(e.portas.joinToString(",")).append('\n')
                             Obd.valores.toSortedMap().forEach { (k, v) -> append(k).append(" = ").append(v).append('\n') }
                         })
                         "/arquivos" -> texto(200, (pasta().listFiles() ?: emptyArray()).sortedBy { it.name }

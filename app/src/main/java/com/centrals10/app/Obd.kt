@@ -284,9 +284,25 @@ object Obd {
     /** Manda um comando ao ELM e devolve a resposta (até o ">"). */
     @Suppress("DEPRECATION")
     private fun enviar(cmd: String, tempoMs: Long = 2500): String {
+        // Se o comando anterior não terminou (sem ">"), espera ele acabar: mandar agora interromperia
+        // o adaptador e ESTE comando seria engolido (foi assim que a troca de rede falhava).
+        if (pendente) esperarPrompt(3000)
         synchronized(trava) { buffer.setLength(0) }
         escrever(cmd + "\r")
-        return esperarPrompt(tempoMs)
+        val r = esperarPrompt(tempoMs)
+        pendente = synchronized(trava) { !buffer.contains('>') }
+        return r
+    }
+    @Volatile private var pendente = false
+
+    /** Troca para a rede da carroceria e confere se trocou mesmo. */
+    private fun trocarParaCarroceria(proto: String): Boolean {
+        repeat(3) {
+            enviar("STP $proto")
+            if (enviar("STPRS").uppercase().contains("SW CAN")) return true
+            Thread.sleep(300)
+        }
+        return false
     }
 
     private fun esperarPrompt(tempoMs: Long): String {
@@ -517,7 +533,7 @@ object Obd {
         if (System.currentTimeMillis() - espiadaFim < cada) return
         try {
             pararPedido = false
-            enviar("STP $proto")
+            if (!trocarParaCarroceria(proto)) { ultimoErro = "não consegui trocar para a rede da carroceria"; return }
             for (c in listOf("ATS0", "ATCAF0", "ATCSM1")) enviar(c)
             monitorar(dur) { t, l -> Escuta.quadro(l)?.let { q -> Carroceria.aplicar(Carroceria.estado, q.first, q.second, t) } }
         } finally {
@@ -671,7 +687,7 @@ object Obd {
     /** Ajusta o adaptador para mostrar as mensagens cruas, em silêncio. */
     private fun prepararEscuta(proto: String?): String {
         val s = StringBuilder()
-        if (proto != null) s.append("STP ").append(proto).append(": ").append(enviar("STP $proto")).append('\n')
+        if (proto != null) s.append("STP ").append(proto).append(": ").append(if (trocarParaCarroceria(proto)) "OK" else "FALHOU").append('\n')
         try { gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) } catch (_: Exception) {}
         for (c in listOf("ATE0", "ATCSM1", "ATH1", "ATS0", "ATD0", "ATCAF0")) enviar(c)
         s.append("MTU: ").append(mtuAtual).append('\n')
