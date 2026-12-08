@@ -54,6 +54,7 @@ class InicioActivity : Activity() {
     private lateinit var tFonteVel: TextView
     private lateinit var tRumo: TextView
     private lateinit var tObd: TextView
+    private lateinit var tCarro: TextView
     private lateinit var tBateria: TextView
     private lateinit var tMotor: TextView
     private lateinit var tRpm: TextView
@@ -150,7 +151,8 @@ class InicioActivity : Activity() {
             setPadding(0, px(6f), 0, 0)
             setOnClickListener { startActivity(Intent(this@InicioActivity, PainelObdActivity::class.java)) }
         }
-        esq.addView(tHora); esq.addView(tData); esq.addView(tClima); esq.addView(tObd)
+        tCarro = txt("", 22f, textoApagado).apply { setPadding(0, px(4f), 0, 0); visibility = View.GONE }
+        esq.addView(tHora); esq.addView(tData); esq.addView(tClima); esq.addView(tObd); esq.addView(tCarro)
         topo.addView(esq, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         val vel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
         tVel = txt("--", 150f, neon, true).apply { includeFontPadding = false; gravity = Gravity.END }
@@ -295,6 +297,10 @@ class InicioActivity : Activity() {
             else -> "⚪ OBD desconectado"
         }
         tObd.setTextColor(if (avisos > 0) Color.rgb(255, 190, 60) else textoApagado)
+        val carro = Carroceria.resumo(Carroceria.estado, System.currentTimeMillis())
+        tCarro.visibility = if (carro == null) View.GONE else View.VISIBLE
+        tCarro.text = carro ?: ""
+        tCarro.setTextColor(if (Carroceria.estado.portaAberta() != null) Color.rgb(255, 190, 60) else textoApagado)
         val tb = Obd.valor("turbo")
         tRumo.text = if (tb == null) "-- bar" else "%.1f bar".format(tb)
         val v = Obd.valor("v")

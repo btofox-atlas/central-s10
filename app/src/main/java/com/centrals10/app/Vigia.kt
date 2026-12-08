@@ -105,9 +105,34 @@ object Vigia {
         else -> "baixa"
     }
 
+    // ---------- Avisos do carro (rede da carroceria) ----------
+    @Volatile private var setaDesde = 0L
+
+    /** Chamado depois de cada espiada na carroceria. */
+    fun carroceria(c: Context, e: Carroceria.Estado, vel: Double?) {
+        val agora = System.currentTimeMillis()
+        val v = vel ?: 0.0
+        e.portaAberta()?.let { p ->
+            if (v > 8) anotar(c, "porta_andando", "Porta ${Carroceria.NOMES_PORTAS[p]} aberta com o carro andando!", true, 1, falar = true)
+        }
+        // Seta piscando sem parar, com o carro andando rápido (o pisca-alerta não conta).
+        val piscando = agora - e.piscaHora < 2500 && !e.alerta
+        if (!piscando) setaDesde = 0L
+        else if (v > 30 && setaDesde == 0L) setaDesde = agora
+        if (setaDesde != 0L && agora - setaDesde > 40_000)
+            anotar(c, "seta_esquecida", "A seta está ligada há um tempo. Esqueceu ligada?", true, 3, falar = true)
+    }
+
+    /** O motor parou (chave ainda ligada). */
+    fun motorDesligou(c: Context) {
+        val e = Carroceria.estado
+        if (e.conhecido(System.currentTimeMillis()) && e.luzes == true)
+            anotar(c, "luzes_acesas", "Motor desligado com as luzes acesas. Lembre de apagar.", true, 5, falar = true)
+    }
+
     // ---------- Registro ----------
 
-    private fun anotar(c: Context, tipo: String, texto: String, alerta: Boolean, intervaloMin: Int = 5) {
+    private fun anotar(c: Context, tipo: String, texto: String, alerta: Boolean, intervaloMin: Int = 5, falar: Boolean = false) {
         val agora = System.currentTimeMillis()
         if (intervaloMin > 0) {
             val ult = ultimoAviso[tipo] ?: 0L
@@ -121,7 +146,7 @@ object Vigia {
         }
         salvar(c)
         if (alerta) principal.post {
-            AvisoTela.mostrar(c, JSONObject().put("appNome", "⚠️ Vigia S10").put("titulo", "Atenção").put("texto", texto))
+            AvisoTela.mostrar(c, JSONObject().put("appNome", "⚠️ Vigia S10").put("titulo", "Atenção").put("texto", texto).put("falar", falar))
         }
     }
 

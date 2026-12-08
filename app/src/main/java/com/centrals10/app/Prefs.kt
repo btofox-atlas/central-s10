@@ -70,6 +70,9 @@ object Prefs {
     /** Rádio: protocolo STN da rede da carroceria (SW-CAN), achado pelo modo escuta. */
     fun swcanProto(c: Context): String = sp(c).getString("swcan_proto", "") ?: ""
     fun setSwcanProto(c: Context, v: String) = sp(c).edit().putString("swcan_proto", v).apply()
+    /** Rádio: avisos do carro (porta aberta andando, seta esquecida, luzes acesas), espiando a carroceria. */
+    fun avisosCarro(c: Context): Boolean = sp(c).getBoolean("avisos_carro", true)
+    fun setAvisosCarro(c: Context, v: Boolean) = sp(c).edit().putBoolean("avisos_carro", v).apply()
     /** Rádio: deixar o PC da rede de casa baixar os registros e mandar comandos de leitura (porta 47822). */
     fun acessoPc(c: Context): Boolean = sp(c).getBoolean("acesso_pc", true)
     fun setAcessoPc(c: Context, v: Boolean) = sp(c).edit().putBoolean("acesso_pc", v).apply()

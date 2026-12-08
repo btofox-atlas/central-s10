@@ -462,11 +462,17 @@ object Obd {
                 Vigia.amostra(app, v, vAnt, rpm)
             }
             // Partida: rotação passou de parado para funcionando. Pega a menor tensão dos últimos 8 s.
-            if (rpm != null && rpm > 400 && (rpmAntes ?: 0.0) < 100 && System.currentTimeMillis() - antesHora < 10_000) {
+            // (Se estava espiando a carroceria na hora da partida, não tem as tensões: não avalia.)
+            if (rpm != null && rpm > 400 && (rpmAntes ?: 0.0) < 100 && System.currentTimeMillis() - antesHora < 10_000 &&
+                System.currentTimeMillis() - espiadaFim > 8000) {
                 val limite = System.currentTimeMillis() - 8000
                 val minimo = synchronized(amostrasV) { amostrasV.filter { it.first >= limite }.minOfOrNull { it.second } }
                 if (minimo != null) Vigia.partida(app, minimo)
             }
+            // Motor desligou (chave ainda ligada): confere se ficaram luzes acesas.
+            if (rpm != null && rpm < 100 && (rpmAntes ?: 0.0) > 400) Vigia.motorDesligou(app)
+            // Avisos do carro: espia a rede da carroceria de tempos em tempos (portas, setas, luzes).
+            espiarSePrecisar(rpm)
             // A cada 2 minutos, procura códigos novos (gravados e pendentes).
             if (System.currentTimeMillis() - ultimaChecagem > 120_000) {
                 ultimaChecagem = System.currentTimeMillis()
@@ -487,6 +493,36 @@ object Obd {
             if (System.currentTimeMillis() - ultimoLog > 2000) { registrar(); ultimoLog = System.currentTimeMillis() }
             volta++
         }
+    }
+
+    // ================= Espiada na carroceria (alterna com o motor) =================
+    @Volatile private var espiadaFim = 0L
+
+    private fun espiarSePrecisar(rpm: Double?) {
+        val proto = Prefs.swcanProto(app)
+        if (proto.isEmpty() || !Prefs.avisosCarro(app) || escutando) return
+        val vel = valores["vel"] ?: 0.0
+        // (intervalo no motor, tempo na carroceria)
+        val (cada, dur) = when {
+            (rpm ?: 0.0) < 100 -> 2500L to 5000L   // chave ligada, motor parado: mais carroceria
+            vel < 5 -> 6000L to 3000L               // motor ligado, carro parado
+            else -> 10_000L to 1500L                // andando: mais motor (vigia, turbo)
+        }
+        if (System.currentTimeMillis() - espiadaFim < cada) return
+        try {
+            pararPedido = false
+            enviar("STP $proto")
+            for (c in listOf("ATS0", "ATCAF0", "ATCSM1")) enviar(c)
+            monitorar(dur) { t, l -> Escuta.quadro(l)?.let { q -> Carroceria.aplicar(Carroceria.estado, q.first, q.second, t) } }
+        } finally {
+            if (!caiu) {
+                // Volta para a rede do motor. Se não responder, reinicia o adaptador.
+                enviar("ATSP6"); enviar("ATS1"); enviar("ATCAF1")
+                if (respostaRuim(enviar("010C", 4000))) restaurar()
+            }
+            espiadaFim = System.currentTimeMillis(); rpmHora = espiadaFim
+        }
+        Vigia.carroceria(app, Carroceria.estado, valores["vel"])
     }
 
     // ================= Modo escuta (rede da carroceria, SW-CAN/GMLAN) =================
@@ -545,7 +581,7 @@ object Obd {
             try {
                 saida.append(prepararEscuta(proto))
                 val inicio = System.currentTimeMillis()
-                monitorar(s) { t, l -> if (saida.length < 400_000) saida.append(t - inicio).append('\t').append(l).append('\n') }
+                monitorar(s * 1000L) { t, l -> if (saida.length < 400_000) saida.append(t - inicio).append('\t').append(l).append('\n') }
             } finally { escutando = false; restaurar() }
             saida.toString()
         }
@@ -569,7 +605,7 @@ object Obd {
                     val nome = enviar("STPRS")
                     prepararEscuta(null)
                     var n = 0; val vistos = HashSet<String>()
-                    monitorar(5) { _, l -> Escuta.quadro(l)?.let { n++; vistos += it.first } }
+                    monitorar(5000L) { _, l -> Escuta.quadro(l)?.let { n++; vistos += it.first } }
                     rel.append("STP $p ($nome): $n mensagens, ${vistos.size} IDs\n")
                     if (n > maior) { maior = n; melhor = p }
                 }
@@ -638,8 +674,8 @@ object Obd {
         return s.toString()
     }
 
-    /** Liga o monitor e entrega cada linha. Para em [segundos] ou quando pedirem (pararEscuta). */
-    private fun monitorar(segundos: Int?, linha: (Long, String) -> Unit) {
+    /** Liga o monitor e entrega cada linha. Para em [duracaoMs] ou quando pedirem (pararEscuta). */
+    private fun monitorar(duracaoMs: Long?, linha: (Long, String) -> Unit) {
         var comando = "STMA"
         var reinicios = 0
         synchronized(trava) { buffer.setLength(0) }
@@ -648,7 +684,7 @@ object Obd {
         var resto = ""
         var vistas = 0
         try {
-            while (!pararPedido && rodando && (segundos == null || System.currentTimeMillis() - inicio < segundos * 1000L)) {
+            while (!pararPedido && rodando && (duracaoMs == null || System.currentTimeMillis() - inicio < duracaoMs)) {
                 if (caiu) throw Exception("o adaptador desconectou")
                 val pedaco = synchronized(trava) {
                     if (buffer.isEmpty()) trava.wait(200)

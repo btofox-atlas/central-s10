@@ -144,6 +144,10 @@ class MainActivity : Activity() {
         texto(if (Obd.carroResponde) "🟢 " + Obd.estado else if (Obd.conectado) "🟡 " + Obd.estado else "⚪ " + Obd.estado)
         botao("📊  Abrir o painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
         botao("🎧  Modo escuta (portas, luzes, pneus)") { startActivity(Intent(this, EscutaActivity::class.java)) }
+        val avisosCarro = Prefs.avisosCarro(this)
+        botao("Avisos do carro (porta aberta andando, seta esquecida, luzes acesas): " + if (avisosCarro) "SIM" else "NÃO") {
+            Prefs.setAvisosCarro(this, !avisosCarro); montar()
+        }
         val acessoPc = Prefs.acessoPc(this)
         botao("Acesso pelo PC na rede de casa: " + if (acessoPc) "SIM" else "NÃO") { Prefs.setAcessoPc(this, !acessoPc); montar() }
         val obdAuto = Prefs.obdAuto(this)

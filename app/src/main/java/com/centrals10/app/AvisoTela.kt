@@ -44,7 +44,9 @@ object AvisoTela {
         val destino = msg.optJSONObject("destino")?.let { Destino.deJson(it) }
 
         notificar(c, app, titulo, texto, destino)
-        if (Prefs.avisoVoz(c)) falar(c, "$app. $titulo. $texto")
+        // Avisos do carro falam sempre (só o texto); mensagens do celular só se a voz estiver ligada.
+        if (msg.optBoolean("falar")) falar(c, msg.optString("texto"))
+        else if (Prefs.avisoVoz(c)) falar(c, "$app. $titulo. $texto")
         if (Settings.canDrawOverlays(c)) cartao(c, app, titulo, texto, destino)
     }
 
