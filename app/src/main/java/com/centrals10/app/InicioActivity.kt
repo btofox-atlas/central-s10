@@ -339,16 +339,17 @@ class InicioActivity : Activity() {
         col.addView(dock, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
         // Modo Waze: uma fileira só, botões baixos
         dockWaze = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
-        fun botaoWaze(t: String, acao: () -> Unit) = txt(t, 20f, textoClaro).apply {
+        fun botaoWaze(t: String, acao: () -> Unit) = txt(t, 19f, textoClaro).apply {
             ellipsize = android.text.TextUtils.TruncateAt.END
             gravity = Gravity.CENTER; maxLines = 1
-            background = caixa(Color.rgb(14, 30, 50)); setPadding(px(4f), px(14f), px(4f), px(14f))
+            background = caixa(Color.rgb(14, 30, 50)); setPadding(px(2f), px(14f), px(2f), px(14f))
             setOnClickListener { acao() }
-        }.also { dockWaze.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(5f), 0, px(5f), 0) }) }
+        }.also { dockWaze.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(3f), 0, px(3f), 0) }) }
         botaoWaze("🗺 Waze") { TelaDividida.abrirWaze(this) }
         botaoWaze("🧭 Destino") { escolherDestino() }
-        tMsgsWaze = botaoWaze("💬 Mensagens") { abrirMensagens() }
+        tMsgsWaze = botaoWaze("💬 Msgs") { abrirMensagens() }
         botaoWaze("📊 OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
+        botaoWaze("🚗 S10") { startActivity(Intent(this, MainActivity::class.java)) }
         botaoWaze("▦ Apps") { abrirGaveta() }
         col.addView(dockWaze, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
 
@@ -692,7 +693,7 @@ class InicioActivity : Activity() {
         val n = Mensagens.naoLidas
         tMsgs.text = if (n > 0) "Mensagens ($n)" else "Mensagens"
         tMsgs.setTextColor(if (n > 0) Color.rgb(61, 220, 132) else textoClaro)
-        tMsgsWaze.text = if (n > 0) "💬 Mensagens ($n)" else "💬 Mensagens"
+        tMsgsWaze.text = if (n > 0) "💬 Msgs ($n)" else "💬 Msgs"
         tMsgsWaze.setTextColor(if (n > 0) Color.rgb(61, 220, 132) else textoClaro)
         if (painelMsgs.visibility == View.VISIBLE) montarMsgs()
     }
