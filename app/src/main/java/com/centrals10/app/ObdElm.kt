@@ -52,17 +52,29 @@ object ObdElm {
         if ((r[0].toInt() and 0xFF) != 0x41 || (r[1].toInt() and 0xFF) != pid) return null
         val a = r[2].toInt() and 0xFF
         val b = if (r.size > 3) r[3].toInt() and 0xFF else 0
+        fun byte(i: Int) = if (r.size > i) r[i].toInt() and 0xFF else -1
         return when (pid) {
+            // Pressão do turbo (real, sensor A), em kPa absoluto: [A=suporte, B-C comandada, D-E real]
+            0x70 -> if (a and 0x02 != 0 && byte(6) >= 0) (byte(5) * 256 + byte(6)) / 32.0 else null
+            // Pressão absoluta do coletor (estendida), sensor A: [A=suporte, B-C]
+            0x87 -> if (a and 0x01 != 0 && byte(4) >= 0) (byte(3) * 256 + byte(4)) / 32.0 else null
             0x04, 0x11, 0x2F, 0x45, 0x49, 0x4A, 0x4C -> a * 100.0 / 255
             0x05, 0x0F, 0x46, 0x5C -> a - 40.0
             0x0B, 0x33, 0x0D -> a.toDouble()
             0x0C -> (a * 256 + b) / 4.0
             0x10 -> (a * 256 + b) / 100.0
-            0x1F -> (a * 256 + b).toDouble()
+            0x1F, 0x21, 0x31, 0x4D, 0x4E -> (a * 256 + b).toDouble()
             0x42 -> (a * 256 + b) / 1000.0
             0x5E -> (a * 256 + b) / 20.0
             else -> a.toDouble()
         }
+    }
+
+    /** PID 01: luz de injeção acesa pela central e quantos códigos. */
+    fun statusMil(r: ByteArray?): Pair<Boolean, Int>? {
+        if (r == null || r.size < 3 || (r[0].toInt() and 0xFF) != 0x41 || (r[1].toInt() and 0xFF) != 0x01) return null
+        val a = r[2].toInt() and 0xFF
+        return (a and 0x80 != 0) to (a and 0x7F)
     }
 
     /** PIDs que o carro diz que tem (respostas de 0100, 0120, 0140…). */

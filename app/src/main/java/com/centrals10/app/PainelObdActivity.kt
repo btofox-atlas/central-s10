@@ -46,6 +46,7 @@ class PainelObdActivity : Activity() {
         Medida("pedal", "Acelerador", "%", 0, 0.0, 100.0),
         Medida("comb", "Combustível", "%", 0, 0.0, 100.0),
         Medida("maf", "Ar (MAF)", "g/s", 0, 0.0, 250.0),
+        Medida("map", "Pressão no coletor", "kPa", 0, 80.0, 300.0),
     )
 
     private lateinit var tEstado: TextView
@@ -179,6 +180,9 @@ class PainelObdActivity : Activity() {
         conteudo.removeAllViews(); atualizar.clear()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(txt("Lê os códigos de defeito da central do motor. Só lê: este app não apaga códigos.", 22f, apagado))
+        val status = txt("", 24f, claro)
+        col.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10f) })
+        atualizar += { status.text = textoStatus() }
         val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(txt("🔍  Ler códigos agora", 30f, claro, true).apply {
             gravity = Gravity.CENTER; background = caixa(Color.rgb(14, 40, 64)); setPadding(0, px(22f), 0, px(22f))
@@ -190,6 +194,22 @@ class PainelObdActivity : Activity() {
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, px(12f), 0, px(12f)) })
         col.addView(lista)
         conteudo.addView(ScrollView(this).apply { addView(col) })
+    }
+
+    private fun textoStatus(): String {
+        if (!Obd.carroResponde) return ""
+        val sb = StringBuilder()
+        sb.append(when (Obd.luzInjecao) {
+            true -> "🔶 A central do motor está mandando a LUZ DE INJEÇÃO ACESA (${Obd.qtdCodigos} código(s))"
+            false -> "✅ A central do motor NÃO está pedindo a luz de injeção"
+            null -> "A central não informou a luz de injeção"
+        })
+        Obd.valor("km_limpo")?.let { sb.append("\n• ${"%.0f".format(it)} km desde que os códigos foram apagados") }
+        Obd.valor("min_limpo")?.let { sb.append(" (${"%.0f".format(it / 60)} h de motor)") }
+        Obd.valor("km_luz")?.let { if (it > 0) sb.append("\n• ${"%.0f".format(it)} km rodados com a luz acesa") }
+        sb.append("\n• Turbo lido pelo ${Obd.fonteTurbo}")
+        sb.append("\n• O carro informa ${Obd.pidsSuportados.size} tipos de dado")
+        return sb.toString()
     }
 
     private fun mostrarLista(lista: LinearLayout, codigos: List<Obd.Codigo>?, erro: String?) {

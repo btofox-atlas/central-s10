@@ -66,4 +66,10 @@ object Prefs {
     fun setObdNome(c: Context, v: String) = sp(c).edit().putString("obd_nome", v).apply()
     fun obdAuto(c: Context): Boolean = sp(c).getBoolean("obd_auto", true)
     fun setObdAuto(c: Context, v: Boolean) = sp(c).edit().putBoolean("obd_auto", v).apply()
+
+    /** Rádio: calibração do acelerador (menor e maior valor cru já visto). */
+    fun pedalMin(c: Context): Float = sp(c).getFloat("pedal_min", 100f)
+    fun pedalMax(c: Context): Float = sp(c).getFloat("pedal_max", 0f)
+    fun setPedal(c: Context, min: Float, max: Float) =
+        sp(c).edit().putFloat("pedal_min", min).putFloat("pedal_max", max).apply()
 }

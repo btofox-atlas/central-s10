@@ -315,16 +315,58 @@ object Obd {
     private fun descobrirPids(r0100: String) {
         val s = HashSet<Int>()
         s += ObdElm.pidsSuportados(0x00, ObdElm.doMotor(ObdElm.mensagens(r0100)))
-        for (base in listOf(0x20, 0x40)) {
+        for (base in listOf(0x20, 0x40, 0x60, 0x80, 0xA0)) {
             if (base !in s) break
             s += ObdElm.pidsSuportados(base, ObdElm.doMotor(ObdElm.mensagens(enviar("01%02X".format(base)))))
         }
         suportados = s
+        fonteTurbo = when { 0x70 in s -> "PID 70 (pressão do turbo)"; 0x87 in s -> "PID 87"; 0x0B in s -> "PID 0B (coletor)"; else -> "o carro não informa" }
+        lerStatus()
     }
 
     private fun lerTensao() {
         val r = enviar("ATRV")
         Regex("""(\d{1,2}\.\d)""").find(r)?.let { guardar("v", it.value.toDouble()) }
+    }
+
+    @Volatile var fonteTurbo = ""; private set
+    @Volatile var luzInjecao: Boolean? = null; private set
+    @Volatile var qtdCodigos = 0; private set
+    val pidsSuportados get() = suportados
+
+    /** Luz de injeção, km com ela acesa e km desde que os códigos foram apagados. */
+    private fun lerStatus() {
+        if (0x01 in suportados) {
+            val r = enviar("0101")
+            if (!respostaRuim(r)) ObdElm.statusMil(ObdElm.doMotor(ObdElm.mensagens(r)))?.let { luzInjecao = it.first; qtdCodigos = it.second }
+        }
+        lerPid(0x21, "km_luz"); lerPid(0x31, "km_limpo"); lerPid(0x4D, "min_luz"); lerPid(0x4E, "min_limpo")
+    }
+
+    /** Pressão no coletor (kPa absoluto) pela melhor fonte que o carro tiver. */
+    private fun lerPressao() {
+        when {
+            0x70 in suportados -> lerPid(0x70, "map")
+            0x87 in suportados -> lerPid(0x87, "map")
+            else -> lerPid(0x0B, "map")
+        }
+        val map = valores["map"] ?: return
+        // Sem o PID 33 (pressão atmosférica): com o motor parado, a pressão no coletor é a atmosférica.
+        if (0x33 !in suportados && (valores["rpm"] ?: 0.0) < 100) valores["baro"] = map
+        val baro = valores["baro"] ?: 92.0
+        guardar("turbo", ((map - baro) / 100.0).coerceAtLeast(0.0))
+    }
+
+    /** Acelerador: o sensor não vai a 0 e 100; calibra pelo menor e maior valor já vistos. */
+    private fun lerPedal() {
+        val antes = valores["pedal_cru"]
+        if (0x49 in suportados) lerPid(0x49, "pedal_cru") else lerPid(0x11, "pedal_cru")
+        val cru = valores["pedal_cru"] ?: return
+        if (antes == null && cru == 0.0) return
+        val min = minOf(Prefs.pedalMin(app), cru.toFloat()); val max = maxOf(Prefs.pedalMax(app), cru.toFloat())
+        Prefs.setPedal(app, min, max)
+        val faixa = maxOf(max - min, 30f)
+        guardar("pedal", ((cru - min) / faixa * 100).coerceIn(0.0, 100.0))
     }
 
     private fun lerPid(pid: Int, chave: String) {
@@ -360,17 +402,13 @@ object Obd {
             }
             lerPid(0x0C, "rpm")
             lerPid(0x0D, "vel")
-            if (volta % 2 == 0) {
-                lerPid(0x0B, "map")
-                val map = valores["map"]; val baro = valores["baro"] ?: 92.0
-                if (map != null) guardar("turbo", ((map - baro) / 100.0).coerceAtLeast(0.0))
-            }
+            if (volta % 2 == 0) lerPressao()
             if (volta % 5 == 0) {
                 lerTensao()
                 lerPid(0x05, "motor"); lerPid(0x0F, "adm"); lerPid(0x04, "carga")
-                lerPid(0x49, "pedal"); lerPid(0x11, "pedal"); lerPid(0x2F, "comb"); lerPid(0x10, "maf")
+                lerPedal(); lerPid(0x2F, "comb"); lerPid(0x10, "maf")
             }
-            if (volta % 60 == 0) lerPid(0x33, "baro")
+            if (volta % 60 == 0) { lerPid(0x33, "baro"); lerStatus() }
             // Se a central parar de responder várias vezes, volta para o modo "chave desligada".
             if (System.currentTimeMillis() - ultimoDado > 8000) { carroResponde = false; estado = "O carro parou de responder" }
             if (System.currentTimeMillis() - ultimoLog > 2000) { registrar(); ultimoLog = System.currentTimeMillis() }

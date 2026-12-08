@@ -49,4 +49,22 @@ class ObdElmTest {
         assertTrue(ObdDescricao.daAnulacao("P2463"))
         assertTrue(ObdDescricao.descricao("P1234").contains("fabricante"))
     }
+
+    @Test fun pressaoDoTurboPid70() {
+        // suporte A=03 (comandada e real), comandada 0x0FA0/32=125 kPa, real 0x1068/32=131.25 kPa
+        val m = ObdElm.mensagens("7E8 0A 41 70 03 0F A0 10 68 00 00 00")
+        assertEquals(131.25, ObdElm.valorPid(0x70, ObdElm.doMotor(m))!!, 0.01)
+    }
+
+    @Test fun pressaoPid87() {
+        val m = ObdElm.mensagens("7E8 07 41 87 01 0B B8 00 00")
+        assertEquals(93.75, ObdElm.valorPid(0x87, ObdElm.doMotor(m))!!, 0.01)
+    }
+
+    @Test fun luzDeInjecao() {
+        val acesa = ObdElm.statusMil(ObdElm.doMotor(ObdElm.mensagens("7E8 06 41 01 82 07 E5 00")))!!
+        assertTrue(acesa.first); assertEquals(2, acesa.second)
+        val apagada = ObdElm.statusMil(ObdElm.doMotor(ObdElm.mensagens("7E8 06 41 01 00 07 E5 00")))!!
+        assertTrue(!apagada.first)
+    }
 }
