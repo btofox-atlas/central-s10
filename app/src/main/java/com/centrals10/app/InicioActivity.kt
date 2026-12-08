@@ -68,6 +68,7 @@ class InicioActivity : Activity() {
     private lateinit var dock: View
     private lateinit var avisoWaze: View
     private val iconesDock = ArrayList<View>()
+    private lateinit var faixa: LinearLayout
     private var modoWaze = false
     private var ultimaChecagemWaze = 0L
     private lateinit var painelMsgs: View
@@ -117,6 +118,9 @@ class InicioActivity : Activity() {
         ligarMusica()
         h.post(clima)
         Mensagens.ouvir(ouvMsgs)
+        AvisoTela.faixa = { msg, m -> if (modoWaze) { mostrarFaixa(msg, m); true } else false }
+        // Waze ampliado e o usuário apertou Início: volta o Waze para a janela de cima
+        if (TelaDividida.ampliado && Prefs.modo(this) == Prefs.MODO_RADIO) TelaDividida.diminuir(this)
         checarWaze(true); atualizarMsgs()
     }
 
@@ -125,6 +129,7 @@ class InicioActivity : Activity() {
         desligarGps()
         desligarMusica()
         Mensagens.pararDeOuvir(ouvMsgs)
+        AvisoTela.faixa = null
         super.onPause()
     }
 
@@ -173,7 +178,7 @@ class InicioActivity : Activity() {
             addView(txt("Waze fechado? Toque para mostrar a S10", 24f, neon).apply { gravity = Gravity.CENTER; setPadding(0, px(12f), 0, 0) })
             setOnClickListener { TelaDividida.dispensado = true; checarWaze(true) }
         }
-        raiz.addView(avisoWaze, FrameLayout.LayoutParams(MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.55).toInt()).apply {
+        raiz.addView(avisoWaze, FrameLayout.LayoutParams(MATCH_PARENT, TelaDividida.alturaWaze(this) - px(16f)).apply {
             gravity = Gravity.TOP; setMargins(px(16f), px(16f), px(16f), 0)
         })
 
@@ -198,6 +203,12 @@ class InicioActivity : Activity() {
         unid.addView(tFonteVel)
         vel.addView(tVel); vel.addView(unid)
         topo.addView(vel)
+        // Faixa de avisos (só no modo Waze, logo abaixo da janela dele)
+        faixa = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
+            background = caixa(Color.rgb(20, 60, 40), Color.rgb(61, 220, 132)); setPadding(px(16f), px(8f), px(8f), px(8f))
+        }
+        col.addView(faixa, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(8f) })
         col.addView(topo)
 
         // --- A S10 ---
@@ -540,15 +551,41 @@ class InicioActivity : Activity() {
 
     private fun aplicarModoWaze(on: Boolean) {
         modoWaze = on
-        val altoWaze = (resources.displayMetrics.heightPixels * 0.55).toInt()
-        col.setPadding(px(28f), if (on) altoWaze + px(8f) else px(24f), px(28f), px(20f))
+        // Waze nos 40% de cima; o painel inteiro da S10 embaixo (a S10 3D ocupa o espaço que sobrar)
+        col.setPadding(px(28f), if (on) TelaDividida.alturaWaze(this) + px(6f) else px(24f), px(28f), px(20f))
         avisoWaze.visibility = if (on) View.VISIBLE else View.GONE
-        foto.visibility = if (on) View.GONE else View.VISIBLE
-        for (v in listOf(tData, tClima, tObd)) v.visibility = if (on) View.GONE else View.VISIBLE
         tHora.tam(if (on) 60f else 84f)
-        tVel.tam(if (on) 96f else 150f)
+        tVel.tam(if (on) 110f else 150f)
+        for (v in listOf(tData, tClima, tObd, tCarro)) v.tam(if (on) 20f else 22f)
+        tClima.tam(if (on) 24f else 34f)
         for (v in iconesDock) v.visibility = if (on) View.GONE else View.VISIBLE
+        if (on) BotaoWaze.mostrar(this) else faixa.visibility = View.GONE
         atualizarObd()
+    }
+
+    /** Aviso (mensagem, radar, carro) na faixa embaixo do Waze, em vez do cartão por cima dele. */
+    private fun mostrarFaixa(msg: JSONObject, m: Mensagens.Msg?) {
+        faixa.removeAllViews()
+        val app = msg.optString("appNome", "Celular")
+        val titulo = msg.optString("titulo")
+        val texto = if (Prefs.avisoTexto(this) || msg.optBoolean("falar")) msg.optString("texto") else "Mensagem nova"
+        val icone = when { app == "Radar" -> "📷"; app.contains("Vigia") -> "⚠️"; else -> "💬" }
+        faixa.addView(txt("$icone $titulo: $texto".replace(": :", ":"), 24f, textoClaro).apply {
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        fun bot(t: String, f: () -> Unit) = faixa.addView(txt(t, 22f, neon).apply {
+            background = caixa(Color.rgb(14, 30, 50)); gravity = Gravity.CENTER; maxLines = 1
+            setPadding(px(14f), px(10f), px(14f), px(10f)); setOnClickListener { f() }
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = px(6f) })
+        if (m != null && m.podeResponder) {
+            bot("🚗 Dirigindo") { Mensagens.responder(m, Mensagens.sugestoes()[0]); faixa.visibility = View.GONE }
+            bot("👍") { Mensagens.responder(m, "👍"); faixa.visibility = View.GONE }
+        }
+        msg.optJSONObject("destino")?.let { j -> bot("🧭 Ir") { faixa.visibility = View.GONE; Navegar.abrir(this, Destino.deJson(j)) } }
+        bot("✕") { faixa.visibility = View.GONE }
+        faixa.visibility = View.VISIBLE
+        val minha = faixa.getChildAt(0)
+        h.postDelayed({ if (faixa.getChildAt(0) === minha) faixa.visibility = View.GONE }, if (m?.podeResponder == true) 30_000L else 15_000L)
     }
 
     /** Escolher destino no próprio rádio: digitar ou tocar num recente. */

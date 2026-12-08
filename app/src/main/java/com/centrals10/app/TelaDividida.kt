@@ -22,6 +22,13 @@ object TelaDividida {
     private const val MODO_FLUTUANTE = 5             // WINDOWING_MODE_FREEFORM
     private const val MODO_DIVIDIDA_PRINCIPAL = 3    // WINDOWING_MODE_SPLIT_SCREEN_PRIMARY (Android 9-11)
     const val PKG_WAZE = "com.waze"
+    /** Quanto da altura da tela a janela do Waze ocupa (o resto é o painel da S10). */
+    const val FRACAO = 0.40
+    /** O Waze foi ampliado para a tela cheia pelo botão ⤢. */
+    @Volatile var ampliado = false
+
+    /** Altura (px) da janela do Waze. */
+    fun alturaWaze(c: Context) = (c.resources.displayMetrics.heightPixels * FRACAO).toInt()
 
     /** Último resultado do teste, para mostrar na tela. */
     @Volatile var resultado = ""
@@ -100,7 +107,7 @@ object TelaDividida {
         val modo: String
         if (flutuantePossivel(c)) {
             // metade de cima da tela, deixando a hora/velocidade da S10 aparecendo embaixo
-            o.setLaunchBounds(Rect(0, 0, m.widthPixels, (m.heightPixels * 0.55).toInt()))
+            o.setLaunchBounds(Rect(0, 0, m.widthPixels, alturaWaze(c)))
             chamar(o, "setLaunchWindowingMode", MODO_FLUTUANTE)
             modo = "janela flutuante"
         } else {
@@ -110,7 +117,8 @@ object TelaDividida {
         }
         return try {
             c.startActivity(i, o.toBundle())
-            abertoEm = System.currentTimeMillis(); dispensado = false
+            abertoEm = System.currentTimeMillis(); dispensado = false; ampliado = false
+            if (modo == "janela flutuante") BotaoWaze.mostrar(c)
             resultado = "Pedi $modo. Se o Waze abriu em tela cheia, o rádio não aceitou."
             true
         } catch (e: Exception) {
@@ -119,5 +127,19 @@ object TelaDividida {
             try { c.startActivity(i) } catch (_: Exception) { }
             false
         }
+    }
+
+    /** ⤢: leva o Waze que já está aberto para a tela cheia (mantém a rota). */
+    fun ampliar(c: Context) {
+        val i = c.packageManager.getLaunchIntentForPackage(PKG_WAZE)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return
+        val o = ActivityOptions.makeBasic()
+        chamar(o, "setLaunchWindowingMode", 1)   // WINDOWING_MODE_FULLSCREEN
+        try { c.startActivity(i, o.toBundle()); ampliado = true } catch (e: Exception) { Log.w(TAG, "ampliar: $e") }
+    }
+
+    /** ⤡: volta o Waze para a janela de cima. */
+    fun diminuir(c: Context) {
+        ampliado = false
+        abrirWaze(c)
     }
 }

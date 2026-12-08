@@ -36,6 +36,8 @@ object AvisoTela {
     private var tts: TextToSpeech? = null
     private var ttsPronto = false
     private var proximoId = 100
+    /** Tela inicial em "modo Waze": recebe o aviso na faixa embaixo do Waze (devolve true = já mostrou). */
+    @Volatile var faixa: ((JSONObject, Mensagens.Msg?) -> Boolean)? = null
 
     fun mostrar(c: Context, msg: JSONObject, m: Mensagens.Msg? = null) {
         val app = msg.optString("appNome", "Celular")
@@ -47,6 +49,7 @@ object AvisoTela {
         // Avisos do carro falam sempre (só o texto); mensagens do celular só se a voz estiver ligada.
         if (msg.optBoolean("falar")) falar(c, msg.optString("texto"))
         else if (Prefs.avisoVoz(c)) falar(c, "$app. $titulo. $texto")
+        if (faixa?.invoke(msg, m) == true) return
         if (Settings.canDrawOverlays(c)) cartao(c, app, titulo, texto, destino, m)
     }
 
@@ -114,7 +117,8 @@ object AvisoTela {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP
+            // Waze em tela cheia: o cartão vai para baixo, para não cobrir a instrução da rota
+            gravity = if (TelaDividida.ampliado) Gravity.BOTTOM else Gravity.TOP
             horizontalMargin = 0.03f
             y = dp(30)
         }
