@@ -1,0 +1,94 @@
+package com.centrals10.app
+
+import android.content.Context
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
+import org.json.JSONObject
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.Socket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * Conversa entre o celular e o rádio pela rede Wi-Fi (os dois no Starlink).
+ * O rádio se anuncia na rede como "_centrals10._tcp"; o celular acha sozinho e guarda o IP.
+ * Mensagem: uma linha JSON; resposta: uma linha JSON {"ok":true,...}.
+ */
+object Rede {
+    const val PORTA = 47820
+    const val TIPO_NSD = "_centrals10._tcp."
+
+    class SemRadio(msg: String) : Exception(msg)
+
+    /** Envia e devolve a resposta do rádio. Tenta o IP guardado, depois procura na rede. */
+    fun enviar(c: Context, msg: JSONObject): JSONObject {
+        Prefs.ipRadio(c)?.let { ip ->
+            try { return mandar(ip, msg) } catch (_: Exception) { }
+        }
+        val ip = descobrir(c, 6000)
+            ?: throw SemRadio("Rádio não encontrado na rede. O celular e o rádio estão no mesmo Wi-Fi?")
+        val r = mandar(ip, msg)
+        Prefs.setIpRadio(c, ip)
+        return r
+    }
+
+    fun mandar(ip: String, msg: JSONObject): JSONObject {
+        Socket().use { s ->
+            s.connect(InetSocketAddress(ip, PORTA), 2500)
+            s.soTimeout = 5000
+            val saida = s.getOutputStream().bufferedWriter(Charsets.UTF_8)
+            saida.write(msg.toString()); saida.write("\n"); saida.flush()
+            val linha = s.getInputStream().bufferedReader(Charsets.UTF_8).readLine()
+                ?: throw SemRadio("O rádio não respondeu.")
+            return JSONObject(linha)
+        }
+    }
+
+    /** Procura o rádio na rede local (mDNS). Devolve o IP ou null. */
+    @Suppress("DEPRECATION")
+    fun descobrir(c: Context, tempoMs: Long): String? {
+        val nsd = c.getSystemService(Context.NSD_SERVICE) as NsdManager
+        val wifi = c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        val trava = wifi.createMulticastLock("central-s10").apply { setReferenceCounted(false); acquire() }
+        val achou = CountDownLatch(1)
+        var ip: String? = null
+        val ouvinte = object : NsdManager.DiscoveryListener {
+            override fun onServiceFound(info: NsdServiceInfo) {
+                if (!info.serviceType.startsWith("_centrals10")) return
+                nsd.resolveService(info, object : NsdManager.ResolveListener {
+                    override fun onResolveFailed(i: NsdServiceInfo, erro: Int) {}
+                    override fun onServiceResolved(i: NsdServiceInfo) {
+                        val h = i.host
+                        if (h is Inet4Address && ip == null) { ip = h.hostAddress; achou.countDown() }
+                    }
+                })
+            }
+            override fun onDiscoveryStarted(t: String) {}
+            override fun onDiscoveryStopped(t: String) {}
+            override fun onServiceLost(info: NsdServiceInfo) {}
+            override fun onStartDiscoveryFailed(t: String, e: Int) { achou.countDown() }
+            override fun onStopDiscoveryFailed(t: String, e: Int) {}
+        }
+        try {
+            nsd.discoverServices(TIPO_NSD, NsdManager.PROTOCOL_DNS_SD, ouvinte)
+            achou.await(tempoMs, TimeUnit.MILLISECONDS)
+        } finally {
+            try { nsd.stopServiceDiscovery(ouvinte) } catch (_: Exception) {}
+            trava.release()
+        }
+        return ip
+    }
+
+    /** IP deste aparelho na rede Wi-Fi (para mostrar na tela do rádio). */
+    fun meuIp(): String? = try {
+        NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback }
+            .flatMap { it.inetAddresses.toList() }
+            .filterIsInstance<Inet4Address>()
+            .map { it.hostAddress }
+            .firstOrNull { it != null && (it.startsWith("192.168.") || it.startsWith("10.") || it.startsWith("172.")) }
+    } catch (_: Exception) { null }
+}

@@ -1,0 +1,172 @@
+package com.centrals10.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.util.Log
+import org.json.JSONObject
+import java.net.ServerSocket
+import java.net.Socket
+
+/**
+ * Roda no rádio o tempo todo: recebe destinos do celular e abre o Waze/Maps,
+ * e de tempos em tempos procura atualização do app no GitHub.
+ */
+class RadioService : Service() {
+    private var servidor: ServerSocket? = null
+    private var nsdRegistro: NsdManager.RegistrationListener? = null
+    private val principal = Handler(Looper.getMainLooper())
+
+    private val verificarAtualizacao = object : Runnable {
+        override fun run() {
+            Atualizador.verificarEmSegundoPlano(this@RadioService)
+            principal.postDelayed(this, 6 * 60 * 60 * 1000L)   // a cada 6 horas
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        criarCanal(this)
+        startForeground(1, notificacaoFixa())
+        iniciarServidor()
+        principal.postDelayed(verificarAtualizacao, 60_000L)    // 1 min depois de ligar
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
+
+    override fun onDestroy() {
+        principal.removeCallbacksAndMessages(null)
+        try { servidor?.close() } catch (_: Exception) {}
+        nsdRegistro?.let { try { (getSystemService(NSD_SERVICE) as NsdManager).unregisterService(it) } catch (_: Exception) {} }
+        super.onDestroy()
+    }
+
+    private fun iniciarServidor() {
+        Thread {
+            try {
+                val ss = ServerSocket().apply { reuseAddress = true; bind(java.net.InetSocketAddress(Rede.PORTA)) }
+                servidor = ss
+                anunciarNaRede()
+                while (!ss.isClosed) {
+                    val cliente = ss.accept()
+                    Thread { atender(cliente) }.start()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "servidor parou: $e")
+            }
+        }.start()
+    }
+
+    private fun atender(s: Socket) {
+        s.use {
+            it.soTimeout = 5000
+            val resposta = JSONObject()
+            try {
+                val linha = it.getInputStream().bufferedReader(Charsets.UTF_8).readLine() ?: return
+                val msg = JSONObject(linha)
+                when (msg.optString("tipo")) {
+                    "ping" -> resposta.put("ok", true)
+                    "destino" -> {
+                        val d = Destino.deJson(msg)
+                        Prefs.setUltimoDestino(this, d.paraJson().toString())
+                        principal.post { abrirDestino(d) }
+                        resposta.put("ok", true)
+                    }
+                    else -> resposta.put("ok", false).put("erro", "tipo desconhecido")
+                }
+                resposta.put("versao", BuildConfig.VERSION_NAME)
+            } catch (e: Exception) {
+                resposta.put("ok", false).put("erro", e.toString())
+            }
+            val saida = it.getOutputStream().bufferedWriter(Charsets.UTF_8)
+            saida.write(resposta.toString()); saida.write("\n"); saida.flush()
+        }
+    }
+
+    private fun abrirDestino(d: Destino) {
+        try {
+            Navegar.abrir(this, d)
+        } catch (e: Exception) {
+            Log.w(TAG, "não abriu direto: $e")
+        }
+        // Aviso também na barra de notificações, caso o Android não deixe abrir o mapa sozinho.
+        val toque = PendingIntent.getActivity(
+            this, 2,
+            Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_ABRIR_ULTIMO, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = construtor(this)
+            .setSmallIcon(android.R.drawable.ic_dialog_map)
+            .setContentTitle("Destino recebido")
+            .setContentText(d.descricao())
+            .setContentIntent(toque)
+            .setAutoCancel(true)
+            .build()
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(3, n)
+    }
+
+    private fun anunciarNaRede() {
+        val nsd = getSystemService(NSD_SERVICE) as NsdManager
+        val info = NsdServiceInfo().apply {
+            serviceName = "Central S10"
+            serviceType = Rede.TIPO_NSD
+            port = Rede.PORTA
+        }
+        val reg = object : NsdManager.RegistrationListener {
+            override fun onServiceRegistered(i: NsdServiceInfo) { Log.i(TAG, "anunciado: ${i.serviceName}") }
+            override fun onRegistrationFailed(i: NsdServiceInfo, e: Int) { Log.w(TAG, "anúncio falhou $e") }
+            override fun onServiceUnregistered(i: NsdServiceInfo) {}
+            override fun onUnregistrationFailed(i: NsdServiceInfo, e: Int) {}
+        }
+        nsdRegistro = reg
+        principal.post { try { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, reg) } catch (e: Exception) { Log.w(TAG, "$e") } }
+    }
+
+    private fun notificacaoFixa(): Notification {
+        val abrir = PendingIntent.getActivity(
+            this, 1, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return construtor(this)
+            .setSmallIcon(android.R.drawable.ic_dialog_map)
+            .setContentTitle("Central S10 ligada")
+            .setContentText("Esperando destinos do celular")
+            .setContentIntent(abrir)
+            .setOngoing(true)
+            .build()
+    }
+
+    companion object {
+        private const val TAG = "CentralS10"
+        const val CANAL = "central"
+
+        fun iniciar(c: Context) {
+            val i = Intent(c, RadioService::class.java)
+            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i)
+        }
+
+        fun criarCanal(c: Context) {
+            if (Build.VERSION.SDK_INT >= 26) {
+                val nm = c.getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+                nm.createNotificationChannel(NotificationChannel(CANAL, "Central S10", NotificationManager.IMPORTANCE_DEFAULT))
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        fun construtor(c: Context): Notification.Builder =
+            if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CANAL) else Notification.Builder(c)
+    }
+}

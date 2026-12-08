@@ -1,0 +1,136 @@
+package com.centrals10.app
+
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.util.Log
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Atualização pela internet: olha a última versão publicada no GitHub (Releases),
+ * baixa o APK e pede ao Android para instalar. No Android 10 aparece só um "Instalar" para tocar.
+ */
+object Atualizador {
+    private const val TAG = "CentralS10"
+
+    data class Versao(val codigo: Int, val nome: String, val urlApk: String, val notas: String)
+
+    val configurado get() = BuildConfig.REPO_GITHUB.contains("/")
+
+    /** Devolve a versão nova, se houver. Faz acesso à internet: não chamar na tela principal. */
+    fun verificar(): Versao? {
+        if (!configurado) return null
+        val c = URL("https://api.github.com/repos/${BuildConfig.REPO_GITHUB}/releases/latest")
+            .openConnection() as HttpURLConnection
+        c.connectTimeout = 8000; c.readTimeout = 8000
+        c.setRequestProperty("Accept", "application/vnd.github+json")
+        c.setRequestProperty("User-Agent", "CentralS10")
+        try {
+            if (c.responseCode != 200) return null
+            val j = JSONObject(c.inputStream.bufferedReader().readText())
+            // A etiqueta da versão é "v<número>", ex.: v7
+            val codigo = j.optString("tag_name").trimStart('v', 'V').toIntOrNull() ?: return null
+            if (codigo <= BuildConfig.VERSION_CODE) return null
+            val arquivos = j.optJSONArray("assets") ?: return null
+            for (i in 0 until arquivos.length()) {
+                val a = arquivos.getJSONObject(i)
+                if (a.optString("name").endsWith(".apk")) {
+                    return Versao(codigo, j.optString("name", "v$codigo"), a.getString("browser_download_url"), j.optString("body", ""))
+                }
+            }
+            return null
+        } finally { c.disconnect() }
+    }
+
+    /** Pode instalar atualizações? (permissão "instalar apps desconhecidos" para este app) */
+    fun podeInstalar(c: Context): Boolean =
+        Build.VERSION.SDK_INT < 26 || c.packageManager.canRequestPackageInstalls()
+
+    fun telaPermissao(c: Context): Intent =
+        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + c.packageName))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** Baixa e instala. Faz acesso à internet: não chamar na tela principal. */
+    fun baixarEInstalar(c: Context, v: Versao) {
+        val apk = File(c.cacheDir, "atualizacao.apk")
+        val con = URL(v.urlApk).openConnection() as HttpURLConnection
+        con.connectTimeout = 15000; con.readTimeout = 30000
+        con.setRequestProperty("User-Agent", "CentralS10")
+        con.inputStream.use { ent -> apk.outputStream().use { ent.copyTo(it) } }
+        con.disconnect()
+        instalar(c, apk)
+    }
+
+    private fun instalar(c: Context, apk: File) {
+        val pi = c.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        if (Build.VERSION.SDK_INT >= 31) {
+            params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        }
+        val id = pi.createSession(params)
+        pi.openSession(id).use { s ->
+            s.openWrite("central-s10.apk", 0, apk.length()).use { saida ->
+                apk.inputStream().use { it.copyTo(saida) }
+                s.fsync(saida)
+            }
+            var flags = PendingIntent.FLAG_UPDATE_CURRENT
+            if (Build.VERSION.SDK_INT >= 31) flags = flags or PendingIntent.FLAG_MUTABLE
+            val pend = PendingIntent.getBroadcast(c, id, Intent(c, InstalarReceiver::class.java), flags)
+            s.commit(pend.intentSender)
+        }
+    }
+
+    /** Usado pelo rádio a cada 6 h e pelo celular depois de enviar um destino. */
+    fun verificarEmSegundoPlano(c: Context, instalarSozinho: Boolean = true) {
+        Thread {
+            try {
+                val v = verificar() ?: return@Thread
+                Log.i(TAG, "versão nova: ${v.codigo}")
+                if (instalarSozinho && podeInstalar(c)) baixarEInstalar(c, v) else avisar(c, v)
+            } catch (e: Exception) {
+                Log.w(TAG, "atualização: $e")
+            }
+        }.start()
+    }
+
+    private fun avisar(c: Context, v: Versao) {
+        RadioService.criarCanal(c)
+        val toque = PendingIntent.getActivity(
+            c, 4, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = RadioService.construtor(c)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("Central S10: atualização disponível")
+            .setContentText("Toque para atualizar para ${v.nome}")
+            .setContentIntent(toque)
+            .setAutoCancel(true)
+            .build()
+        try { (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(5, n) } catch (_: Exception) {}
+    }
+}
+
+/** Recebe o resultado da instalação. Quando o Android pede confirmação, abre a tela de "Instalar". */
+class InstalarReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, intent: Intent) {
+        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val confirmar = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+                confirmar.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try { c.startActivity(confirmar) } catch (e: Exception) { Log.w("CentralS10", "confirmação: $e") }
+            }
+            PackageInstaller.STATUS_SUCCESS -> Log.i("CentralS10", "atualizado")
+            else -> Log.w("CentralS10", "falha ao instalar: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+        }
+    }
+}
