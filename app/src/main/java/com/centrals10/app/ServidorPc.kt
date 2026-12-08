@@ -1,0 +1,84 @@
+package com.centrals10.app
+
+import android.content.Context
+import android.util.Log
+import java.io.File
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URLDecoder
+
+/**
+ * Acesso pelo PC na rede de casa (porta 47822): baixar os registros do OBD e da escuta,
+ * ver o estado e mandar comandos de LEITURA para o adaptador (lista fechada em Escuta.permitido).
+ * Nada aqui apaga código ou muda o carro.
+ */
+object ServidorPc {
+    const val PORTA = 47822
+    private var socket: ServerSocket? = null
+    private lateinit var app: Context
+
+    fun iniciar(c: Context) {
+        app = c.applicationContext
+        if (socket != null) return
+        Thread({
+            try {
+                val s = ServerSocket(PORTA); socket = s
+                while (!s.isClosed) {
+                    val cli = s.accept()
+                    Thread({ atender(cli) }, "pc").apply { isDaemon = true; start() }
+                }
+            } catch (e: Exception) { Log.w("CentralS10", "ServidorPc: $e") }
+            socket = null
+        }, "servidor-pc").apply { isDaemon = true; start() }
+    }
+
+    fun parar() { try { socket?.close() } catch (_: Exception) {}; socket = null }
+
+    private fun pasta() = File(app.getExternalFilesDir(null), "obd")
+
+    private fun atender(cli: Socket) {
+        cli.use { s ->
+            try {
+                s.soTimeout = 15_000
+                val ent = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+                val pedido = ent.readLine() ?: return
+                while (true) { val h = ent.readLine() ?: break; if (h.isEmpty()) break }
+                val alvo = pedido.split(' ').getOrNull(1) ?: "/"
+                val caminho = alvo.substringBefore('?')
+                val q = alvo.substringAfter('?', "").split('&').filter { it.contains('=') }
+                    .associate { URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+                val saida = s.getOutputStream()
+                fun texto(cod: Int, t: String) {
+                    val b = t.toByteArray(Charsets.UTF_8)
+                    saida.write("HTTP/1.0 $cod OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${b.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                    saida.write(b); saida.flush()
+                }
+                if (!Prefs.acessoPc(app)) { texto(403, "Acesso pelo PC desligado no app Central S10."); return }
+                try {
+                    when (caminho) {
+                        "/estado" -> texto(200, buildString {
+                            append("estado: ").append(Obd.estado).append('\n')
+                            append("conectado: ").append(Obd.conectado).append("  carro: ").append(Obd.carroResponde)
+                                .append("  protocolo: ").append(Obd.protocolo).append("  escutando: ").append(Obd.escutando).append('\n')
+                            append("ultimo erro: ").append(Obd.ultimoErro ?: "-").append('\n')
+                            Obd.valores.toSortedMap().forEach { (k, v) -> append(k).append(" = ").append(v).append('\n') }
+                        })
+                        "/arquivos" -> texto(200, (pasta().listFiles() ?: emptyArray()).sortedBy { it.name }
+                            .joinToString("\n") { "${it.name}\t${it.length()}" })
+                        "/arquivo" -> {
+                            val nome = q["n"] ?: ""
+                            val f = File(pasta(), nome)
+                            if (!Regex("^[\\w.-]+$").matches(nome) || !f.isFile) { texto(404, "não achei"); return }
+                            saida.write("HTTP/1.0 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: ${f.length()}\r\nConnection: close\r\n\r\n".toByteArray())
+                            f.inputStream().use { it.copyTo(saida) }; saida.flush()
+                        }
+                        "/cmd" -> texto(200, Obd.comando(q["c"] ?: ""))
+                        "/escuta" -> texto(200, Obd.escutaRemota(q["p"] ?: "", (q["s"] ?: "10").toIntOrNull() ?: 10))
+                        else -> texto(200, "Central S10 - acesso pelo PC (só leitura)\n" +
+                            "/estado  /arquivos  /arquivo?n=NOME  /cmd?c=ATI;STI  /escuta?p=61&s=10\n")
+                    }
+                } catch (e: Exception) { texto(500, "erro: ${e.message}") }
+            } catch (_: Exception) {}
+        }
+    }
+}

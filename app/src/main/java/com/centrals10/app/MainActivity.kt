@@ -143,6 +143,9 @@ class MainActivity : Activity() {
         secao("OBD (vLinker)")
         texto(if (Obd.carroResponde) "🟢 " + Obd.estado else if (Obd.conectado) "🟡 " + Obd.estado else "⚪ " + Obd.estado)
         botao("📊  Abrir o painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
+        botao("🎧  Modo escuta (portas, luzes, pneus)") { startActivity(Intent(this, EscutaActivity::class.java)) }
+        val acessoPc = Prefs.acessoPc(this)
+        botao("Acesso pelo PC na rede de casa: " + if (acessoPc) "SIM" else "NÃO") { Prefs.setAcessoPc(this, !acessoPc); montar() }
         val obdAuto = Prefs.obdAuto(this)
         botao("Conectar sozinho no adaptador: " + if (obdAuto) "SIM" else "NÃO") { Prefs.setObdAuto(this, !obdAuto); montar() }
         val campoObd = EditText(this).apply {

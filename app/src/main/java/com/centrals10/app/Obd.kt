@@ -269,20 +269,12 @@ object Obd {
     /** Manda um comando ao ELM e devolve a resposta (até o ">"). */
     @Suppress("DEPRECATION")
     private fun enviar(cmd: String, tempoMs: Long = 2500): String {
-        val g = gatt ?: throw Exception("desconectado")
-        val w = chEscrita ?: throw Exception("desconectado")
         synchronized(trava) { buffer.setLength(0) }
-        val dados = (cmd + "\r").toByteArray(Charsets.ISO_8859_1)
-        w.writeType = if (w.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)
-            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-        var i = 0
-        while (i < dados.size) {
-            val pedaco = dados.copyOfRange(i, minOf(i + 20, dados.size)); i += 20
-            esperaEscrita = CountDownLatch(1)
-            w.value = pedaco
-            if (!g.writeCharacteristic(w)) { Thread.sleep(50); if (!g.writeCharacteristic(w)) throw Exception("falha ao escrever") }
-            esperaEscrita.await(2, TimeUnit.SECONDS)
-        }
+        escrever(cmd + "\r")
+        return esperarPrompt(tempoMs)
+    }
+
+    private fun esperarPrompt(tempoMs: Long): String {
         val limite = System.currentTimeMillis() + tempoMs
         synchronized(trava) {
             while (!buffer.contains('>')) {
@@ -292,6 +284,24 @@ object Obd {
                 trava.wait(falta)
             }
             return buffer.toString().substringBefore('>').trim()
+        }
+    }
+
+    /** Só escreve no adaptador, sem esperar resposta. */
+    @Suppress("DEPRECATION")
+    private fun escrever(texto: String) {
+        val g = gatt ?: throw Exception("desconectado")
+        val w = chEscrita ?: throw Exception("desconectado")
+        val dados = texto.toByteArray(Charsets.ISO_8859_1)
+        w.writeType = if (w.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)
+            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        var i = 0
+        while (i < dados.size) {
+            val pedaco = dados.copyOfRange(i, minOf(i + 20, dados.size)); i += 20
+            esperaEscrita = CountDownLatch(1)
+            w.value = pedaco
+            if (!g.writeCharacteristic(w)) { Thread.sleep(50); if (!g.writeCharacteristic(w)) throw Exception("falha ao escrever") }
+            esperaEscrita.await(2, TimeUnit.SECONDS)
         }
     }
 
@@ -462,6 +472,206 @@ object Obd {
             if (System.currentTimeMillis() - ultimoLog > 2000) { registrar(); ultimoLog = System.currentTimeMillis() }
             volta++
         }
+    }
+
+    // ================= Modo escuta (rede da carroceria, SW-CAN/GMLAN) =================
+    // SÓ ESCUTA: monitor silencioso (ATCSM1), o adaptador não confirma nem manda nada na rede.
+    @Volatile var escutando = false; private set
+    @Volatile private var pararPedido = false
+    @Volatile private var monitorAtivo = false
+    private val marcas = LinkedBlockingQueue<String>()
+    @Volatile var qtdQuadros = 0L; private set
+    @Volatile var arquivoEscuta: File? = null; private set
+    class InfoId { @Volatile var dados = ""; @Volatile var quadros = 0; @Volatile var mudancas = 0; @Volatile var mudouHora = 0L }
+    val ids = ConcurrentHashMap<String, InfoId>()
+
+    fun marcar(texto: String) { marcas.offer(texto) }
+    fun pararEscuta() { pararPedido = true }
+
+    /** IDs que mudaram há pouco e que não ficam mudando o tempo todo (bons candidatos para porta, luz...). */
+    fun mudaramAgora(ms: Long = 2000): List<Pair<String, InfoId>> {
+        val agora = System.currentTimeMillis()
+        return ids.entries.filter { agora - it.value.mudouHora < ms && it.value.mudancas * 3 < it.value.quadros + 3 }
+            .sortedByDescending { it.value.mudouHora }.map { it.key to it.value }
+    }
+
+    /** Roda uma tarefa na thread do OBD e espera o resultado (usado pelo acesso do PC). */
+    private fun <T> naThread(tempoMs: Long, f: () -> T): T {
+        if (!conectado) throw Exception("o adaptador não está conectado")
+        val fim = CountDownLatch(1)
+        var res: Any? = null; var erro: Exception? = null
+        pedidos.offer { try { res = f() } catch (e: Exception) { erro = e } finally { fim.countDown() } }
+        if (!fim.await(tempoMs, TimeUnit.MILLISECONDS)) throw Exception("tempo esgotado")
+        erro?.let { throw it }
+        @Suppress("UNCHECKED_CAST") return res as T
+    }
+
+    /** Comandos vindos do PC, separados por ";". Só os da lista de leitura (Escuta.permitido). */
+    fun comando(cmds: String): String {
+        if (escutando) throw Exception("o modo escuta está ligado")
+        val lista = cmds.split(';').map { it.trim() }.filter { it.isNotEmpty() }
+        lista.firstOrNull { !Escuta.permitido(it) }?.let { throw Exception("comando não permitido: $it") }
+        return naThread(90_000) {
+            val s = StringBuilder()
+            try { for (c in lista) s.append("> ").append(c).append('\n').append(enviar(c, 8000)).append('\n') }
+            finally { if (lista.any { Escuta.mudaAdaptador(it) }) restaurar() }
+            s.toString()
+        }
+    }
+
+    /** Escuta pelo PC: liga o protocolo [proto], ouve [segundos] e devolve o que passou na rede. */
+    fun escutaRemota(proto: String, segundos: Int): String {
+        if (escutando) throw Exception("o modo escuta já está ligado")
+        if (!Escuta.permitido("STP$proto")) throw Exception("protocolo inválido")
+        val s = segundos.coerceIn(1, 120)
+        return naThread(s * 1000L + 60_000) {
+            val saida = StringBuilder()
+            escutando = true; pararPedido = false
+            try {
+                saida.append(prepararEscuta(proto))
+                val inicio = System.currentTimeMillis()
+                monitorar(s) { t, l -> if (saida.length < 400_000) saida.append(t - inicio).append('\t').append(l).append('\n') }
+            } finally { escutando = false; restaurar() }
+            saida.toString()
+        }
+    }
+
+    /** Testa os protocolos candidatos da SW-CAN e diz em qual passam mensagens. Resposta na thread principal. */
+    fun descobrirRede(progresso: (String) -> Unit, fim: (String?, String) -> Unit) {
+        val principal = Handler(Looper.getMainLooper())
+        if (!conectado) { fim(null, "O adaptador não está conectado. Ligue a chave e espere o 🟢."); return }
+        pedidos.offer {
+            val rel = StringBuilder()
+            var melhor: String? = null; var maior = 0
+            escutando = true; pararPedido = false
+            try {
+                rel.append("Adaptador: ").append(enviar("STI").ifBlank { "?" }).append(" / ").append(enviar("STDI").ifBlank { "?" }).append('\n')
+                for (p in Escuta.CANDIDATOS) {
+                    if (pararPedido) break
+                    principal.post { progresso("Testando o protocolo $p…") }
+                    val r = enviar("STP $p")
+                    if (!r.uppercase().contains("OK")) { rel.append("STP $p: não aceito ($r)\n"); continue }
+                    val nome = enviar("STPRS")
+                    prepararEscuta(null)
+                    var n = 0; val vistos = HashSet<String>()
+                    monitorar(5) { _, l -> Escuta.quadro(l)?.let { n++; vistos += it.first } }
+                    rel.append("STP $p ($nome): $n mensagens, ${vistos.size} IDs\n")
+                    if (n > maior) { maior = n; melhor = p }
+                }
+            } catch (e: Exception) {
+                rel.append("Erro: ${e.message}\n")
+            } finally {
+                escutando = false
+                try { restaurar() } catch (_: Exception) {}
+            }
+            try { File(File(app.getExternalFilesDir(null), "obd").apply { mkdirs() }, "rede-carroceria.txt").writeText(rel.toString()) } catch (_: Exception) {}
+            val m = melhor
+            principal.post { fim(m, rel.toString()) }
+        }
+    }
+
+    /** Gravação guiada: ouve a rede [proto] até pararEscuta(), gravando tudo e as marcas num arquivo. */
+    fun iniciarEscuta(proto: String, fim: (String) -> Unit) {
+        val principal = Handler(Looper.getMainLooper())
+        if (escutando) return
+        ids.clear(); qtdQuadros = 0; marcas.clear(); pararPedido = false
+        escutando = true
+        estado = "🎧 Esperando o adaptador para escutar…"
+        pedidos.offer {
+            var msg: String
+            val pasta = File(app.getExternalFilesDir(null), "obd").apply { mkdirs() }
+            val f = File(pasta, "escuta-" + SimpleDateFormat("yyyy-MM-dd-HHmmss", Locale.US).format(Date()) + ".txt")
+            arquivoEscuta = f
+            try {
+                f.bufferedWriter().use { w ->
+                    w.write("# Central S10 - modo escuta (só ouvindo). Protocolo STP $proto\n")
+                    w.write("# " + prepararEscuta(proto).replace("\n", " | ") + "\n")
+                    val inicio = System.currentTimeMillis()
+                    monitorar(null) { t, l ->
+                        w.write("${t - inicio}\t$l\n")
+                        val q = Escuta.quadro(l) ?: return@monitorar
+                        qtdQuadros++
+                        val info = ids.getOrPut(q.first) { InfoId() }
+                        info.quadros++
+                        if (info.dados != q.second) {
+                            if (info.dados.isNotEmpty()) { info.mudancas++; info.mudouHora = t }
+                            info.dados = q.second
+                        }
+                    }
+                }
+                msg = "Gravado: ${f.name} ($qtdQuadros mensagens, ${ids.size} IDs)"
+            } catch (e: Exception) {
+                msg = "Parou: ${e.message}"
+            } finally {
+                escutando = false
+                try { restaurar() } catch (_: Exception) {}
+            }
+            val m = msg
+            principal.post { fim(m) }
+        }
+    }
+
+    /** Ajusta o adaptador para mostrar as mensagens cruas, em silêncio. */
+    private fun prepararEscuta(proto: String?): String {
+        val s = StringBuilder()
+        if (proto != null) s.append("STP ").append(proto).append(": ").append(enviar("STP $proto")).append('\n')
+        for (c in listOf("ATCSM1", "ATH1", "ATS1", "ATD0", "ATCAF0")) enviar(c)
+        s.append("Protocolo: ").append(enviar("STPRS")).append('\n')
+        estado = "🎧 Modo escuta (só ouvindo a rede da carroceria)"
+        return s.toString()
+    }
+
+    /** Liga o monitor e entrega cada linha. Para em [segundos] ou quando pedirem (pararEscuta). */
+    private fun monitorar(segundos: Int?, linha: (Long, String) -> Unit) {
+        var comando = "STMA"
+        var reinicios = 0
+        synchronized(trava) { buffer.setLength(0) }
+        escrever("$comando\r"); monitorAtivo = true
+        val inicio = System.currentTimeMillis()
+        var resto = ""
+        var vistas = 0
+        try {
+            while (!pararPedido && rodando && (segundos == null || System.currentTimeMillis() - inicio < segundos * 1000L)) {
+                if (caiu) throw Exception("o adaptador desconectou")
+                val pedaco = synchronized(trava) {
+                    if (buffer.isEmpty()) trava.wait(200)
+                    val t = buffer.toString(); buffer.setLength(0); t
+                }
+                val agora = System.currentTimeMillis()
+                while (true) { val m = marcas.poll() ?: break; linha(agora, "## $m") }
+                if (pedaco.isEmpty()) continue
+                val partes = (resto + pedaco).split('\r', '\n')
+                resto = partes.last()
+                for (p in partes.dropLast(1)) {
+                    val l = p.trim().trimStart('>')
+                    if (l.isEmpty()) continue
+                    if (Escuta.quadro(l) != null) vistas++
+                    linha(agora, l)
+                    // STMA desconhecido: usa o ATMA do ELM.
+                    if (l == "?" && vistas == 0 && comando == "STMA") comando = "ATMA"
+                }
+                if (resto.contains('>')) {
+                    // O monitor parou sozinho (buffer cheio ou comando recusado): liga de novo.
+                    monitorAtivo = false; resto = ""
+                    if (++reinicios > 50) { linha(agora, "## monitor parou muitas vezes"); break }
+                    synchronized(trava) { buffer.setLength(0) }
+                    escrever("$comando\r"); monitorAtivo = true
+                }
+            }
+        } finally {
+            if (monitorAtivo && !caiu) {
+                // Qualquer tecla para o monitor (sem "\r", que repetiria o último comando).
+                synchronized(trava) { buffer.setLength(0) }
+                try { escrever("x"); esperarPrompt(3000) } catch (_: Exception) {}
+                monitorAtivo = false
+            }
+        }
+    }
+
+    /** Volta o adaptador ao normal (rede do motor) depois da escuta. */
+    private fun restaurar() {
+        iniciarElm()
+        rpmHora = System.currentTimeMillis()
     }
 
     // ================= Registro em arquivo (para investigar o painel apagando) =================

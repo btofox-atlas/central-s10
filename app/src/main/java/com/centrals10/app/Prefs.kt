@@ -67,6 +67,13 @@ object Prefs {
     fun obdAuto(c: Context): Boolean = sp(c).getBoolean("obd_auto", true)
     fun setObdAuto(c: Context, v: Boolean) = sp(c).edit().putBoolean("obd_auto", v).apply()
 
+    /** Rádio: protocolo STN da rede da carroceria (SW-CAN), achado pelo modo escuta. */
+    fun swcanProto(c: Context): String = sp(c).getString("swcan_proto", "") ?: ""
+    fun setSwcanProto(c: Context, v: String) = sp(c).edit().putString("swcan_proto", v).apply()
+    /** Rádio: deixar o PC da rede de casa baixar os registros e mandar comandos de leitura (porta 47822). */
+    fun acessoPc(c: Context): Boolean = sp(c).getBoolean("acesso_pc", true)
+    fun setAcessoPc(c: Context, v: Boolean) = sp(c).edit().putBoolean("acesso_pc", v).apply()
+
     /** Rádio: calibração do acelerador (menor e maior valor cru já visto). */
     fun pedalMin(c: Context): Float = sp(c).getFloat("pedal_min", 100f)
     fun pedalMax(c: Context): Float = sp(c).getFloat("pedal_max", 0f)

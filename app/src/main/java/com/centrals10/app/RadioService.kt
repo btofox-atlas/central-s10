@@ -43,6 +43,7 @@ class RadioService : Service() {
         iniciarServidor()
         GpsRadio.iniciar(this)
         Obd.iniciar(this)
+        ServidorPc.iniciar(this)
         principal.postDelayed(verificarAtualizacao, 60_000L)    // 1 min depois de ligar
     }
 
@@ -51,6 +52,7 @@ class RadioService : Service() {
     override fun onDestroy() {
         principal.removeCallbacksAndMessages(null)
         Obd.parar()
+        ServidorPc.parar()
         try { servidor?.close() } catch (_: Exception) {}
         nsdRegistro?.let { try { (getSystemService(NSD_SERVICE) as NsdManager).unregisterService(it) } catch (_: Exception) {} }
         super.onDestroy()
