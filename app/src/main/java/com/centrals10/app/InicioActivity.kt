@@ -63,7 +63,13 @@ class InicioActivity : Activity() {
     private lateinit var bPlay: TextView
     private lateinit var gaveta: View
     private lateinit var gradeApps: GridLayout
-    private lateinit var mapa: MapaView
+    private lateinit var col: LinearLayout
+    private lateinit var foto: View
+    private lateinit var dock: View
+    private lateinit var avisoWaze: View
+    private val iconesDock = ArrayList<View>()
+    private var modoWaze = false
+    private var ultimaChecagemWaze = 0L
     private lateinit var painelMsgs: View
     private lateinit var listaMsgs: LinearLayout
     private lateinit var tMsgs: TextView
@@ -94,7 +100,7 @@ class InicioActivity : Activity() {
         super.onNewIntent(intent)
         gaveta.visibility = View.GONE   // tocar em "Início" fecha a lista de apps
         painelMsgs.visibility = View.GONE
-        atualizarCentro()
+        checarWaze(true)
     }
 
     @Deprecated("Deprecated in Java")
@@ -110,15 +116,15 @@ class InicioActivity : Activity() {
         ligarGps()
         ligarMusica()
         h.post(clima)
-        Navegador.ouvir(ouvNav); Mensagens.ouvir(ouvMsgs)
-        atualizarCentro(); atualizarMsgs()
+        Mensagens.ouvir(ouvMsgs)
+        checarWaze(true); atualizarMsgs()
     }
 
     override fun onPause() {
         h.removeCallbacksAndMessages(null)
         desligarGps()
         desligarMusica()
-        Navegador.pararDeOuvir(ouvNav); Mensagens.pararDeOuvir(ouvMsgs)
+        Mensagens.pararDeOuvir(ouvMsgs)
         super.onPause()
     }
 
@@ -153,11 +159,23 @@ class InicioActivity : Activity() {
         raiz.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(Color.rgb(10, 22, 40), fundo, Color.rgb(4, 6, 10)))
 
-        val col = LinearLayout(this).apply {
+        col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(28f), px(24f), px(28f), px(20f))
         }
         raiz.addView(col, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // Área do Waze (fica atrás da janela dele; só aparece se o Waze fechar)
+        avisoWaze = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            background = caixa(Color.rgb(12, 18, 28)); visibility = View.GONE
+            addView(txt("🧭", 64f).apply { gravity = Gravity.CENTER })
+            addView(txt("Aqui fica o Waze", 30f, textoClaro, true).apply { gravity = Gravity.CENTER })
+            addView(txt("Waze fechado? Toque para mostrar a S10", 24f, neon).apply { gravity = Gravity.CENTER; setPadding(0, px(12f), 0, 0) })
+            setOnClickListener { TelaDividida.dispensado = true; checarWaze(true) }
+        }
+        raiz.addView(avisoWaze, FrameLayout.LayoutParams(MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.55).toInt()).apply {
+            gravity = Gravity.TOP; setMargins(px(16f), px(16f), px(16f), 0)
+        })
 
         // --- Topo: hora, data, clima e OBD à esquerda; velocidade à direita ---
         val topo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -184,6 +202,7 @@ class InicioActivity : Activity() {
 
         // --- A S10 ---
         val foto = FrameLayout(this)
+        this.foto = foto
         foto.addView(View(this).apply {
             background = GradientDrawable().apply {
                 gradientType = GradientDrawable.RADIAL_GRADIENT
@@ -207,15 +226,6 @@ class InicioActivity : Activity() {
         mostrar3dAgora = { mostrar3d(Prefs.s10Em3d(this)) }
         foto.addView(imagem, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(px(10f), px(6f), px(10f), px(6f)) })
         foto.addView(s10, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        // Mapa da navegação (no lugar da S10 enquanto navega)
-        mapa = MapaView(this).apply {
-            visibility = View.GONE
-            clipToOutline = true
-            background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = px(22f).toFloat() }
-            aoEncerrar = { Navegador.encerrar() }
-            aoAbrirWaze = { Navegador.destino?.let { Navegar.abrirExterno(this@InicioActivity, it) } }
-        }
-        foto.addView(mapa, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(0, px(8f), 0, px(4f)) })
         col.addView(foto, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         // --- Cards do carro ---
@@ -259,13 +269,14 @@ class InicioActivity : Activity() {
 
         // --- Atalhos ---
         val dock = GridLayout(this).apply { columnCount = 3 }
+        this.dock = dock
         fun atalho(icone: String, nome: String, acao: () -> Unit): TextView {
             val b = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 background = caixa(Color.rgb(14, 30, 50)); setPadding(0, px(12f), 0, px(12f))
                 setOnClickListener { acao() }
             }
-            b.addView(txt(icone, 36f).apply { gravity = Gravity.CENTER })
+            b.addView(txt(icone, 36f).apply { gravity = Gravity.CENTER }.also { iconesDock += it })
             val tn = txt(nome, 22f, textoClaro).apply { gravity = Gravity.CENTER }
             b.addView(tn)
             dock.addView(b, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply {
@@ -334,6 +345,7 @@ class InicioActivity : Activity() {
                 tVel.text = if (kmh < 2f) "0" else "%.0f".format(kmh)
                 tFonteVel.text = if (GpsRadio.recebendo) "GPS do celular" else "GPS"
             }
+            checarWaze(false)
             h.postDelayed(this, 1000)
         }
     }
@@ -517,19 +529,26 @@ class InicioActivity : Activity() {
     private fun aviso(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
 
     // ================= Navegação =================
-    private val ouvNav: () -> Unit = { atualizarCentro() }
-    private var navMostrando = false
+    /** Waze aberto na janela de cima? Então a tela da S10 se junta embaixo ("modo Waze"). */
+    private fun checarWaze(agora: Boolean) {
+        val t = System.currentTimeMillis()
+        if (!agora && t - ultimaChecagemWaze < 2000) return
+        ultimaChecagemWaze = t
+        val aberto = Prefs.modo(this) == Prefs.MODO_RADIO && TelaDividida.flutuantePossivel(this) && TelaDividida.navAberto(this)
+        if (aberto != modoWaze) aplicarModoWaze(aberto)
+    }
 
-    /** Mostra o mapa no lugar da S10 enquanto estiver navegando. */
-    private fun atualizarCentro() {
-        val nav = Navegador.ativo
-        if (nav == navMostrando) return
-        navMostrando = nav
-        mapa.visibility = if (nav) View.VISIBLE else View.GONE
-        if (nav) {
-            (mapa.parent as FrameLayout).let { f -> for (i in 0 until f.childCount) f.getChildAt(i).let { if (it !== mapa && i > 0) it.visibility = View.GONE } }
-        } else mostrar3dAgora?.invoke()
-        mapa.invalidate()
+    private fun aplicarModoWaze(on: Boolean) {
+        modoWaze = on
+        val altoWaze = (resources.displayMetrics.heightPixels * 0.55).toInt()
+        col.setPadding(px(28f), if (on) altoWaze + px(8f) else px(24f), px(28f), px(20f))
+        avisoWaze.visibility = if (on) View.VISIBLE else View.GONE
+        foto.visibility = if (on) View.GONE else View.VISIBLE
+        for (v in listOf(tData, tClima, tObd)) v.visibility = if (on) View.GONE else View.VISIBLE
+        tHora.tam(if (on) 60f else 84f)
+        tVel.tam(if (on) 96f else 150f)
+        for (v in iconesDock) v.visibility = if (on) View.GONE else View.VISIBLE
+        atualizarObd()
     }
 
     /** Escolher destino no próprio rádio: digitar ou tocar num recente. */
@@ -553,9 +572,8 @@ class InicioActivity : Activity() {
             .setTitle("Para onde?")
             .setView(ScrollView(this).apply { addView(caixa) })
             .setPositiveButton("Ir") { _, _ -> val t = campo.text.toString().trim(); if (t.isNotBlank()) Navegar.abrir(this, Destino(t)) }
-            .setNeutralButton("Waze em cima") { _, _ -> TelaDividida.abrirWaze(this) }
-        if (Navegador.ativo) b.setNegativeButton("Encerrar rota") { _, _ -> Navegador.encerrar() }
-        else b.setNegativeButton("Cancelar", null)
+            .setNeutralButton("Só abrir o Waze") { _, _ -> TelaDividida.abrirWaze(this) }
+            .setNegativeButton("Cancelar", null)
         dialogo = b.show()
     }
 

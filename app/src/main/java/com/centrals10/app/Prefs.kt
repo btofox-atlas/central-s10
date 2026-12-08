@@ -94,13 +94,13 @@ object Prefs {
     fun setPartida(c: Context, v: Float, hora: Long) =
         sp(c).edit().putFloat("partida_v", v).putLong("partida_hora", hora).apply()
 
-    // ---------- Navegação dentro do app ----------
-    /** Rádio: "Ir para lá" abre o mapa da própria tela inicial (true) ou o Waze/Maps (false). */
-    fun navInterna(c: Context): Boolean = sp(c).getBoolean("nav_interna", true)
-    fun setNavInterna(c: Context, v: Boolean) = sp(c).edit().putBoolean("nav_interna", v).apply()
-    /** Rádio: instruções da rota em voz alta. */
-    fun navVoz(c: Context): Boolean = sp(c).getBoolean("nav_voz", true)
-    fun setNavVoz(c: Context, v: Boolean) = sp(c).edit().putBoolean("nav_voz", v).apply()
+    // ---------- Navegação e radares ----------
+    const val RADAR_ACIMA = "acima"
+    const val RADAR_SEMPRE = "sempre"
+    const val RADAR_NAO = "nao"
+    /** Rádio: radares do OpenStreetMap: avisar só acima do limite (padrão), sempre, ou desligado. */
+    fun radarModo(c: Context): String = sp(c).getString("radar_modo", RADAR_ACIMA) ?: RADAR_ACIMA
+    fun setRadarModo(c: Context, v: String) = sp(c).edit().putString("radar_modo", v).apply()
     /** Rádio: últimos destinos (JSON), o mais novo primeiro. */
     fun destinosRecentes(c: Context): List<Destino> = try {
         val a = org.json.JSONArray(sp(c).getString("destinos_recentes", "[]"))

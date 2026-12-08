@@ -115,11 +115,16 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
 
-        secao("Waze em tela dividida")
-        texto("Toque abaixo: o app tenta abrir o Waze na metade de cima e a tela da S10 embaixo. " +
-            "Se o rádio não aceitar, o Waze só abre em tela cheia (nada estraga).")
-        botao("🧪  Testar Waze em cima (janela)") { TelaDividida.abrirWaze(this) }
+        secao("Waze em cima, S10 embaixo")
+        texto("Os destinos (do celular, das mensagens ou do botão 🧭 Destino) abrem o Waze na metade de cima da tela. " +
+            "A tela inicial da S10 se ajusta embaixo. Para fechar o Waze: botão de apps recentes e arrastar o Waze para o lado.")
+        botao("🧭  Abrir o Waze em cima agora") { TelaDividida.abrirWaze(this) }
         if (TelaDividida.resultado.isNotBlank()) texto("Último teste: " + TelaDividida.resultado)
+        val uso = TelaDividida.temAcessoUso(this)
+        botao((if (uso) "✓ " else "") + "Deixar a tela inicial saber quando o Waze fecha (Acesso ao uso)") {
+            try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+        if (!uso) texto("Na lista, escolha Central S10 e ligue. Sem isso, toque em \"Mostrar a S10\" na tela inicial quando fechar o Waze.")
         texto("O que este rádio aceita:\n" + TelaDividida.diagnostico(this))
         if (!TelaDividida.flutuantePossivel(this)) {
             texto("Para tentar a janela flutuante: toque abaixo, procure e LIGUE \"Ativar janelas de forma livre\" " +
@@ -130,15 +135,16 @@ class MainActivity : Activity() {
             }
         }
 
-        secao("Navegação")
-        val interna = Prefs.navInterna(this)
-        botao((if (interna) "● " else "○ ") + "Mapa na tela inicial (não sai da tela da S10)") { Prefs.setNavInterna(this, true); montar() }
-        botao((if (!interna) "● " else "○ ") + "Abrir no Waze/Maps") { Prefs.setNavInterna(this, false); montar() }
-        val vozNav = Prefs.navVoz(this)
-        botao("Instruções em voz alta: " + if (vozNav) "SIM" else "NÃO") { Prefs.setNavVoz(this, !vozNav); montar() }
-        texto("O mapa da tela inicial não tem trânsito em tempo real; nele tem o botão \"Waze\" para abrir a mesma rota no Waze.")
+        secao("Radares (reserva do Waze)")
+        texto("Lista de radares do OpenStreetMap, baixada para a região onde o carro está. O Waze continua sendo o aviso principal.")
+        val rm = Prefs.radarModo(this)
+        botao((if (rm == Prefs.RADAR_ACIMA) "● " else "○ ") + "Avisar só se eu estiver acima do limite") { Prefs.setRadarModo(this, Prefs.RADAR_ACIMA); montar() }
+        botao((if (rm == Prefs.RADAR_SEMPRE) "● " else "○ ") + "Avisar todo radar (pode repetir o Waze)") { Prefs.setRadarModo(this, Prefs.RADAR_SEMPRE); montar() }
+        botao((if (rm == Prefs.RADAR_NAO) "● " else "○ ") + "Desligado") { Prefs.setRadarModo(this, Prefs.RADAR_NAO); montar() }
+        texto(Radares.situacao)
+
+        secao("Abrir a rota no")
         val nav = Prefs.appNav(this)
-        texto("App de fora (botão Waze e opção acima):")
         linha(
             botaoPequeno((if (nav == Prefs.NAV_WAZE) "● " else "○ ") + "Waze") { Prefs.setAppNav(this, Prefs.NAV_WAZE); montar() },
             botaoPequeno((if (nav == Prefs.NAV_MAPS) "● " else "○ ") + "Google Maps") { Prefs.setAppNav(this, Prefs.NAV_MAPS); montar() },

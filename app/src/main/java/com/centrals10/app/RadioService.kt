@@ -43,6 +43,7 @@ class RadioService : Service() {
         iniciarServidor()
         GpsRadio.iniciar(this)
         Midia.iniciar(this)
+        Radares.iniciar(this)
         Obd.iniciar(this)
         ServidorPc.iniciar(this)
         principal.postDelayed(verificarAtualizacao, 60_000L)    // 1 min depois de ligar
@@ -104,7 +105,6 @@ class RadioService : Service() {
                     }
                     "sync" -> {
                         resposta.put("ok", true).put("midia", Midia.estado()).put("respostas", Mensagens.sync(msg))
-                        Navegador.resumoChegada()?.let { resposta.put("nav", it) }
                     }
                     else -> resposta.put("ok", false).put("erro", "tipo desconhecido")
                 }

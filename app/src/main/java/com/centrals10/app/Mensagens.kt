@@ -54,7 +54,6 @@ object Mensagens {
     /** Respostas rápidas para uma mensagem. */
     fun sugestoes(): List<String> {
         val l = ArrayList<String>()
-        Navegador.minutosParaChegar()?.let { l += "Chego em uns $it min 🚗" }
         l += "Estou dirigindo, respondo assim que parar 🚗"
         l += "👍"
         l += "Já estou a caminho"

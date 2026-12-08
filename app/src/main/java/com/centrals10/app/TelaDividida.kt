@@ -25,6 +25,43 @@ object TelaDividida {
 
     /** Último resultado do teste, para mostrar na tela. */
     @Volatile var resultado = ""
+    /** Quando o app abriu o Waze na janela (para o modo Waze da tela inicial sem o "acesso ao uso"). */
+    @Volatile var abertoEm = 0L
+    /** O usuário tocou "mostrar a S10" (sai do modo Waze até abrir de novo). */
+    @Volatile var dispensado = false
+    private val NAVS = setOf(PKG_WAZE, "com.google.android.apps.maps")
+
+    /** O app tem o "Acesso ao uso" (para saber se o Waze está aberto)? */
+    fun temAcessoUso(c: Context): Boolean = try {
+        val ao = c.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+        @Suppress("DEPRECATION")
+        ao.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), c.packageName) ==
+            android.app.AppOpsManager.MODE_ALLOWED
+    } catch (_: Exception) { false }
+
+    /**
+     * O Waze (ou o Maps) está aberto na tela agora? Pelo "Acesso ao uso" (últimos eventos do app);
+     * sem ele, vale "abriu pelo app e não foi dispensado".
+     */
+    fun navAberto(c: Context): Boolean {
+        if (!temAcessoUso(c)) return abertoEm > 0 && !dispensado
+        return try {
+            val us = c.getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+            val agora = System.currentTimeMillis()
+            val ev = us.queryEvents(agora - 6 * 3600_000L, agora)
+            val e = android.app.usage.UsageEvents.Event()
+            var aberto = false
+            while (ev.hasNextEvent()) {
+                ev.getNextEvent(e)
+                if (e.packageName !in NAVS) continue
+                when (e.eventType) {
+                    android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED -> aberto = true
+                    23 /* ACTIVITY_STOPPED */, 24 /* ACTIVITY_DESTROYED */ -> aberto = false
+                }
+            }
+            aberto && !dispensado
+        } catch (_: Exception) { false }
+    }
 
     /** O que o Android do rádio diz que aceita (para mostrar embaixo do botão). */
     fun diagnostico(c: Context): String {
@@ -73,6 +110,7 @@ object TelaDividida {
         }
         return try {
             c.startActivity(i, o.toBundle())
+            abertoEm = System.currentTimeMillis(); dispensado = false
             resultado = "Pedi $modo. Se o Waze abriu em tela cheia, o rádio não aceitou."
             true
         } catch (e: Exception) {
