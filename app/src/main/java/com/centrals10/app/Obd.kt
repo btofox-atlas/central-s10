@@ -177,6 +177,7 @@ object Obd {
     private val buffer = StringBuilder()
     private val trava = Object()
     @Volatile private var caiu = false
+    @Volatile var mtuAtual = 23; private set
     private var esperaConexao = CountDownLatch(1)
     private var esperaServicos = CountDownLatch(1)
     private var esperaEscrita = CountDownLatch(1)
@@ -193,6 +194,7 @@ object Obd {
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) { esperaServicos.countDown() }
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) { esperaEscrita.countDown() }
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) { esperaEscrita.countDown() }
+        override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) { mtuAtual = mtu; esperaEscrita.countDown() }
         @Deprecated("Deprecated in Java")
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
             val v = c.value ?: return
@@ -232,6 +234,10 @@ object Obd {
         Thread.sleep(300)
         g.discoverServices()
         if (!esperaServicos.await(15, TimeUnit.SECONDS) || caiu) throw Exception("não achou os serviços do adaptador")
+        // Pacotes maiores e conexão rápida: sem isso o rádio perde mensagens no modo escuta.
+        esperaEscrita = CountDownLatch(1)
+        if (g.requestMtu(247)) esperaEscrita.await(3, TimeUnit.SECONDS)
+        try { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) } catch (_: Exception) {}
 
         var n: BluetoothGattCharacteristic? = null; var w: BluetoothGattCharacteristic? = null
         for ((s, cn, cw) in perfis) {
@@ -615,7 +621,9 @@ object Obd {
     private fun prepararEscuta(proto: String?): String {
         val s = StringBuilder()
         if (proto != null) s.append("STP ").append(proto).append(": ").append(enviar("STP $proto")).append('\n')
-        for (c in listOf("ATCSM1", "ATH1", "ATS1", "ATD0", "ATCAF0")) enviar(c)
+        try { gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) } catch (_: Exception) {}
+        for (c in listOf("ATE0", "ATCSM1", "ATH1", "ATS0", "ATD0", "ATCAF0")) enviar(c)
+        s.append("MTU: ").append(mtuAtual).append('\n')
         s.append("Protocolo: ").append(enviar("STPRS")).append('\n')
         estado = "🎧 Modo escuta (só ouvindo a rede da carroceria)"
         return s.toString()
@@ -662,9 +670,20 @@ object Obd {
             if (monitorAtivo && !caiu) {
                 // Qualquer tecla para o monitor (sem "\r", que repetiria o último comando).
                 synchronized(trava) { buffer.setLength(0) }
-                try { escrever("x"); esperarPrompt(3000) } catch (_: Exception) {}
+                try { escrever("x"); esperarPrompt(10_000) } catch (_: Exception) {}
                 monitorAtivo = false
+                esvaziar()
             }
+        }
+    }
+
+    /** Espera o adaptador ficar quieto (sem mandar nada por meio segundo) e limpa o que sobrou. */
+    private fun esvaziar() {
+        val limite = System.currentTimeMillis() + 8000
+        while (System.currentTimeMillis() < limite) {
+            val tinha = synchronized(trava) { val n = buffer.length; buffer.setLength(0); n }
+            Thread.sleep(500)
+            if (tinha == 0 && synchronized(trava) { buffer.isEmpty() }) break
         }
     }
 

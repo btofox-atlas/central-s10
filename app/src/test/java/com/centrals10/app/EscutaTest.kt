@@ -20,6 +20,9 @@ class EscutaTest {
     @Test fun quadro11e29Bits() {
         assertEquals("7E8" to "03 41 0C 1A", Escuta.quadro("7E8 03 41 0C 1A"))
         assertEquals("10242040" to "01 02", Escuta.quadro("10 24 20 40 01 02"))
+        assertEquals("10240040" to "80 00 88 01 15 84 00 00", Escuta.quadro("102400408000880115840000"))
+        assertEquals("7E8" to "03 41 0C 1A", Escuta.quadro("7E803410C1A"))
+        assertNull(Escuta.quadro("13FFE040RTR"))
         assertNull(Escuta.quadro("BUFFER FULL"))
         assertNull(Escuta.quadro("?"))
     }

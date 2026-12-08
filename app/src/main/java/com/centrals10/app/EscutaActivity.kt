@@ -109,7 +109,7 @@ class EscutaActivity : Activity() {
         tRede.text = "Procurando… (uns 30 segundos)"
         Obd.descobrirRede({ tRede.text = it }) { melhor, rel ->
             if (melhor != null) Prefs.setSwcanProto(this, melhor)
-            tRede.text = (if (melhor != null) "✓ Achei: protocolo STP $melhor\n\n" else "❌ Não passou nada em nenhum protocolo.\n\n") + rel
+            tRede.text = (if (melhor != null) "✓ Achei: protocolo STP $melhor\n\n" else "❌ Não passou nada em nenhum protocolo.\n\n") + rel.lines().joinToString("\n") { it.take(90) }
         }
     }
 

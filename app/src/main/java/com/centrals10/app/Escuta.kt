@@ -68,7 +68,14 @@ object Escuta {
 
     /** Separa uma linha do monitor em (ID, dados). "7E8 03 41 0C" ou "10 24 20 40 01 02" (29 bits). */
     fun quadro(linha: String): Pair<String, String>? {
-        val t = linha.trim().uppercase().split(Regex("\\s+"))
+        val compacto = linha.trim().uppercase()
+        if (compacto.isNotEmpty() && !compacto.contains(' ') && hex.matches(compacto)) {
+            // Sem espaços (ATS0): 29 bits = 8 dígitos de ID (tamanho par); 11 bits = 3 dígitos (tamanho ímpar).
+            val n = if (compacto.length % 2 == 0) 8 else 3
+            if (compacto.length < n || compacto.length > n + 16) return null
+            return compacto.substring(0, n) to compacto.substring(n).chunked(2).joinToString(" ")
+        }
+        val t = compacto.split(Regex("\\s+"))
         if (t.isEmpty() || t.any { !hex.matches(it) }) return null
         if (t[0].length == 3) return t[0] to t.drop(1).joinToString(" ")
         if (t.size >= 4 && t.take(4).all { it.length == 2 }) return t.take(4).joinToString("") to t.drop(4).joinToString(" ")
