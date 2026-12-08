@@ -118,7 +118,7 @@ object AvisoTela {
             PixelFormat.TRANSLUCENT
         ).apply {
             // Waze em tela cheia: o cartão vai para baixo, para não cobrir a instrução da rota
-            gravity = if (TelaDividida.ampliado) Gravity.BOTTOM else Gravity.TOP
+            gravity = Gravity.TOP
             horizontalMargin = 0.03f
             y = dp(30)
         }

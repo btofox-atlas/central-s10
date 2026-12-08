@@ -24,8 +24,6 @@ object TelaDividida {
     const val PKG_WAZE = "com.waze"
     /** Quanto da altura da tela a janela do Waze ocupa (o resto é o painel da S10). */
     const val FRACAO = 0.40
-    /** O Waze foi ampliado para a tela cheia pelo botão ⤢. */
-    @Volatile var ampliado = false
 
     /** Altura (px) da janela do Waze. */
     fun alturaWaze(c: Context) = (c.resources.displayMetrics.heightPixels * FRACAO).toInt()
@@ -126,8 +124,7 @@ object TelaDividida {
         }
         return try {
             c.startActivity(i, o.toBundle())
-            abertoEm = System.currentTimeMillis(); dispensado = false; ampliado = false
-            BotaoWaze.esconder()
+            abertoEm = System.currentTimeMillis(); dispensado = false
             resultado = "Pedi $modo. Se o Waze abriu em tela cheia, o rádio não aceitou."
             true
         } catch (e: Exception) {
@@ -136,19 +133,5 @@ object TelaDividida {
             try { c.startActivity(i) } catch (_: Exception) { }
             false
         }
-    }
-
-    /** ⤢: leva o Waze que já está aberto para a tela cheia (mantém a rota). */
-    fun ampliar(c: Context) {
-        val i = c.packageManager.getLaunchIntentForPackage(PKG_WAZE)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return
-        val o = ActivityOptions.makeBasic()
-        chamar(o, "setLaunchWindowingMode", 1)   // WINDOWING_MODE_FULLSCREEN
-        try { c.startActivity(i, o.toBundle()); ampliado = true; BotaoWaze.mostrar(c) } catch (e: Exception) { Log.w(TAG, "ampliar: $e") }
-    }
-
-    /** ⤡: volta o Waze para a janela de cima. */
-    fun diminuir(c: Context) {
-        ampliado = false
-        abrirWaze(c)
     }
 }

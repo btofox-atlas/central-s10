@@ -23,6 +23,7 @@ import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -65,13 +66,17 @@ class InicioActivity : Activity() {
     private lateinit var gradeApps: GridLayout
     private lateinit var col: LinearLayout
     private lateinit var foto: View
+    private lateinit var topo: LinearLayout
+    private lateinit var esq: View
+    private lateinit var linhaWaze: LinearLayout
+    private lateinit var dockWaze: LinearLayout
+    private lateinit var tMsgsWaze: TextView
     private lateinit var dock: View
     private lateinit var avisoWaze: View
     private val iconesDock = ArrayList<View>()
     private lateinit var faixa: LinearLayout
     private lateinit var gradeDock: GridLayout
     private val blocosNormais = ArrayList<View>()   // somem no modo Waze
-    private lateinit var blocoAmpliar: View          // só no modo Waze
     private var modoWaze = false
     private var ultimaChecagemWaze = 0L
     private lateinit var painelMsgs: View
@@ -122,8 +127,6 @@ class InicioActivity : Activity() {
         h.post(clima)
         Mensagens.ouvir(ouvMsgs)
         AvisoTela.faixa = { msg, m -> if (modoWaze) { mostrarFaixa(msg, m); true } else false }
-        // Waze ampliado e o usuário apertou Início: volta o Waze para a janela de cima
-        if (TelaDividida.ampliado && Prefs.modo(this) == Prefs.MODO_RADIO) TelaDividida.diminuir(this)
         checarWaze(true); atualizarMsgs()
     }
 
@@ -188,6 +191,8 @@ class InicioActivity : Activity() {
         // --- Topo: hora, data, clima e OBD à esquerda; velocidade à direita ---
         val topo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val esq = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        this.topo = topo; this.esq = esq
+        linhaWaze = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         tHora = txt("--:--", 84f, textoClaro, true).apply { includeFontPadding = false }
         tData = txt("", 24f, textoApagado)
         tClima = txt("", 34f, textoClaro).apply { setPadding(0, px(6f), 0, 0) }
@@ -304,9 +309,19 @@ class InicioActivity : Activity() {
         atalho("▦", "Apps") { abrirGaveta() }
         atalho("🚗", "Central S10") { startActivity(Intent(this, MainActivity::class.java)) }.also { blocosNormais += it.parent as View }
         tMsgs = atalho("💬", "Mensagens") { abrirMensagens() }
-        blocoAmpliar = atalho("⤢", "Waze grande") { TelaDividida.ampliar(this) }.parent as View
-        blocoAmpliar.visibility = View.GONE
         col.addView(dock, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
+        // Modo Waze: uma fileira só, botões baixos
+        dockWaze = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
+        fun botaoWaze(t: String, acao: () -> Unit) = txt(t, 22f, textoClaro).apply {
+            gravity = Gravity.CENTER; maxLines = 1
+            background = caixa(Color.rgb(14, 30, 50)); setPadding(px(4f), px(14f), px(4f), px(14f))
+            setOnClickListener { acao() }
+        }.also { dockWaze.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(5f), 0, px(5f), 0) }) }
+        botaoWaze("🧭 Destino") { escolherDestino() }
+        tMsgsWaze = botaoWaze("💬 Mensagens") { abrirMensagens() }
+        botaoWaze("📊 OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
+        botaoWaze("▦ Apps") { abrirGaveta() }
+        col.addView(dockWaze, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
 
         // --- Gaveta com todos os apps (por cima de tudo) ---
         gradeApps = GridLayout(this).apply { columnCount = 4; setPadding(px(16f), px(16f), px(16f), px(16f)) }
@@ -564,11 +579,28 @@ class InicioActivity : Activity() {
         tVel.tam(if (on) 110f else 150f)
         for (v in listOf(tData, tObd, tCarro)) v.tam(if (on) 20f else 22f)
         tClima.visibility = if (on) View.GONE else View.VISIBLE        // no modo Waze o clima vai junto da data
-        for (v in iconesDock) v.visibility = if (on) View.GONE else View.VISIBLE
-        // botões: uma fileira só (Destino, OBD, Apps, Mensagens, Waze grande)
-        for (v in blocosNormais) v.visibility = if (on) View.GONE else View.VISIBLE
-        blocoAmpliar.visibility = if (on) View.VISIBLE else View.GONE
-        gradeDock.columnCount = if (on) 5 else 3
+        // botões: no modo Waze uma fileira só, baixa
+        dock.visibility = if (on) View.GONE else View.VISIBLE
+        dockWaze.visibility = if (on) View.VISIBLE else View.GONE
+        // A S10 vai para o lado da hora/velocidade (assim fica grande); fora do modo Waze volta para baixo do topo
+        (topo.parent as? ViewGroup)?.removeView(topo)
+        (foto.parent as? ViewGroup)?.removeView(foto)
+        (linhaWaze.parent as? ViewGroup)?.removeView(linhaWaze)
+        val i = col.indexOfChild(faixa) + 1
+        if (on) {
+            topo.orientation = LinearLayout.VERTICAL
+            topo.gravity = Gravity.CENTER
+            esq.layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+            linhaWaze.addView(foto, LinearLayout.LayoutParams(0, MATCH_PARENT, 1.4f))
+            linhaWaze.addView(topo, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+            col.addView(linhaWaze, i, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        } else {
+            topo.orientation = LinearLayout.HORIZONTAL
+            topo.gravity = Gravity.CENTER_VERTICAL
+            esq.layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+            col.addView(topo, i)
+            col.addView(foto, i + 1, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
         if (!on) faixa.visibility = View.GONE
         atualizarObd()
     }
@@ -631,6 +663,8 @@ class InicioActivity : Activity() {
         val n = Mensagens.naoLidas
         tMsgs.text = if (n > 0) "Mensagens ($n)" else "Mensagens"
         tMsgs.setTextColor(if (n > 0) Color.rgb(61, 220, 132) else textoClaro)
+        tMsgsWaze.text = if (n > 0) "💬 Mensagens ($n)" else "💬 Mensagens"
+        tMsgsWaze.setTextColor(if (n > 0) Color.rgb(61, 220, 132) else textoClaro)
         if (painelMsgs.visibility == View.VISIBLE) montarMsgs()
     }
 
