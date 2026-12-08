@@ -67,4 +67,12 @@ class ObdElmTest {
         val apagada = ObdElm.statusMil(ObdElm.doMotor(ObdElm.mensagens("7E8 06 41 01 00 07 E5 00")))!!
         assertTrue(!apagada.first)
     }
+
+    @Test fun avaliacaoDaBateria() {
+        assertEquals("bateria boa", Vigia.avaliarPartida(10.4).first)
+        assertEquals("bateria no limite", Vigia.avaliarPartida(9.8).first)
+        assertTrue(Vigia.avaliarPartida(9.1).second)
+        assertEquals("baixa", Vigia.avaliarRepouso(11.8))
+        assertEquals("boa", Vigia.avaliarRepouso(12.6))
+    }
 }

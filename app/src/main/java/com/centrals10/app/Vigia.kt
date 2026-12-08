@@ -1,0 +1,156 @@
+package com.centrals10.app
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Vigia: observa o OBD enquanto o carro anda e registra (e avisa na tela) quando algo foge do normal:
+ * central do motor parando de responder, adaptador perdendo energia, tensão estranha, código novo.
+ * Também guarda a tensão em repouso e o mínimo na partida (saúde da bateria).
+ * Só observa: não mexe em nada no carro.
+ */
+object Vigia {
+    data class Evento(val hora: Long, val tipo: String, val texto: String, val alerta: Boolean)
+
+    private val eventos = ArrayList<Evento>()
+    private var carregado = false
+    private val principal = Handler(Looper.getMainLooper())
+    private val ultimoAviso = HashMap<String, Long>()
+    @Volatile var desde = 0L; private set
+    private var ligadoDesde = 0L
+
+    // Bateria
+    @Volatile var repouso: Double? = null; private set
+    @Volatile var repousoHora = 0L; private set
+    @Volatile var partidaMin: Double? = null; private set
+    @Volatile var partidaHora = 0L; private set
+
+    // Códigos já conhecidos (para avisar só dos novos)
+    private var codigosConhecidos: Set<String>? = null
+
+    fun lista(c: Context): List<Evento> { carregar(c); return synchronized(eventos) { eventos.reversed() } }
+
+    fun avisosRecentes(c: Context, horas: Int = 24): Int {
+        carregar(c)
+        val limite = System.currentTimeMillis() - horas * 3600_000L
+        return synchronized(eventos) { eventos.count { it.alerta && it.hora > limite } }
+    }
+
+    fun limpar(c: Context) { synchronized(eventos) { eventos.clear() }; salvar(c) }
+
+    fun iniciou() { if (desde == 0L) desde = System.currentTimeMillis() }
+
+    // ---------- Chamados pelo Obd ----------
+
+    /** Uma leitura nova. rpm == null quando o carro não respondeu. */
+    fun amostra(c: Context, v: Double?, vAnterior: Double?, rpm: Double?) {
+        if (v == null) return
+        val ligado = (rpm ?: 0.0) > 500
+        val agora = System.currentTimeMillis()
+        if (!ligado) ligadoDesde = 0L else if (ligadoDesde == 0L) ligadoDesde = agora
+        val firme = ligado && agora - ligadoDesde > 20_000    // 20 s depois da partida, o alternador já carrega
+        if (firme && v < 12.4)
+            anotar(c, "tensao_baixa", "Tensão baixa com o motor ligado: %.1f V (alternador não está carregando?)".format(v), true)
+        if (v > 15.3)
+            anotar(c, "tensao_alta", "Tensão alta: %.1f V (regulador do alternador?)".format(v), true)
+        if (firme && vAnterior != null && vAnterior - v > 1.2)
+            anotar(c, "tensao_queda", "Queda brusca de tensão: %.1f V → %.1f V".format(vAnterior, v), true)
+    }
+
+    fun perdeuCarro(c: Context, rpmAntes: Double?) {
+        if ((rpmAntes ?: 0.0) > 300)
+            anotar(c, "sem_central", "A central do motor parou de responder com o motor ligado", true)
+    }
+
+    fun adaptadorCaiu(c: Context, rpmAntes: Double?) {
+        if ((rpmAntes ?: 0.0) > 300)
+            anotar(c, "sem_adaptador", "O adaptador OBD desligou com o motor ligado (queda de energia na tomada OBD?)", true)
+    }
+
+    /** Códigos lidos agora (gravados + pendentes). Avisa só dos que não existiam. */
+    fun codigos(c: Context, atuais: List<Obd.Codigo>) {
+        val nomes = atuais.map { it.codigo }.toSet()
+        val antes = codigosConhecidos
+        codigosConhecidos = nomes
+        if (antes == null && nomes.isEmpty()) return
+        for (cod in atuais) {
+            if (antes != null && cod.codigo in antes) continue
+            anotar(c, "codigo_${cod.codigo}",
+                "Código ${cod.tipo}: ${cod.codigo} – ${ObdDescricao.descricao(cod.codigo)}", true, intervaloMin = 600)
+        }
+    }
+
+    fun tensaoRepouso(v: Double) { repouso = v; repousoHora = System.currentTimeMillis() }
+
+    fun partida(c: Context, minimo: Double) {
+        partidaMin = minimo; partidaHora = System.currentTimeMillis()
+        Prefs.setPartida(c, minimo.toFloat(), partidaHora)
+        val (nota, alerta) = avaliarPartida(minimo)
+        anotar(c, "partida", "Partida: a tensão caiu até %.1f V (%s)".format(minimo, nota), alerta, intervaloMin = 0)
+    }
+
+    fun avaliarPartida(v: Double): Pair<String, Boolean> = when {
+        v >= 10.0 -> "bateria boa" to false
+        v >= 9.6 -> "bateria no limite" to false
+        else -> "bateria fraca" to true
+    }
+
+    fun avaliarRepouso(v: Double): String = when {
+        v >= 12.5 -> "boa"
+        v >= 12.2 -> "meio descarregada"
+        else -> "baixa"
+    }
+
+    // ---------- Registro ----------
+
+    private fun anotar(c: Context, tipo: String, texto: String, alerta: Boolean, intervaloMin: Int = 5) {
+        val agora = System.currentTimeMillis()
+        if (intervaloMin > 0) {
+            val ult = ultimoAviso[tipo] ?: 0L
+            if (agora - ult < intervaloMin * 60_000L) return
+        }
+        ultimoAviso[tipo] = agora
+        carregar(c)
+        synchronized(eventos) {
+            eventos += Evento(agora, tipo, texto, alerta)
+            while (eventos.size > 300) eventos.removeAt(0)
+        }
+        salvar(c)
+        if (alerta) principal.post {
+            AvisoTela.mostrar(c, JSONObject().put("appNome", "⚠️ Vigia S10").put("titulo", "Atenção").put("texto", texto))
+        }
+    }
+
+    private fun arquivo(c: Context) = File(File(c.getExternalFilesDir(null), "obd").apply { mkdirs() }, "eventos.json")
+
+    private fun carregar(c: Context) {
+        if (carregado) return
+        carregado = true
+        try {
+            val f = arquivo(c)
+            if (!f.exists()) return
+            val a = JSONArray(f.readText())
+            synchronized(eventos) {
+                for (i in 0 until a.length()) {
+                    val o = a.getJSONObject(i)
+                    eventos += Evento(o.getLong("hora"), o.getString("tipo"), o.getString("texto"), o.optBoolean("alerta"))
+                }
+            }
+        } catch (_: Exception) {}
+        Prefs.partida(c)?.let { (v, h) -> partidaMin = v.toDouble(); partidaHora = h }
+    }
+
+    private fun salvar(c: Context) {
+        try {
+            val a = JSONArray()
+            synchronized(eventos) {
+                eventos.forEach { a.put(JSONObject().put("hora", it.hora).put("tipo", it.tipo).put("texto", it.texto).put("alerta", it.alerta)) }
+            }
+            arquivo(c).writeText(a.toString())
+        } catch (_: Exception) {}
+    }
+}

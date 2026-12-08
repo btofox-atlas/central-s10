@@ -78,18 +78,25 @@ object Obd {
         val principal = Handler(Looper.getMainLooper())
         if (!carroResponde) { fim(null, "O carro não está respondendo. Ligue a chave e espere conectar."); return }
         pedidos.offer {
-            val lista = ArrayList<Codigo>()
+            var lista: List<Codigo>? = null
             var erro: String? = null
-            try {
-                for ((modo, tipo) in listOf(3 to "gravado", 7 to "pendente", 0x0A to "permanente")) {
-                    val r = enviar("%02X".format(modo), 6000)
-                    for ((cab, bytes) in ObdElm.mensagens(r)) {
-                        ObdElm.codigos(bytes, modo).forEach { lista += Codigo(ObdElm.nomeModulo(cab), it, tipo) }
-                    }
-                }
-            } catch (e: Exception) { erro = "Falhou: ${e.message}" }
-            principal.post { fim(if (erro == null) lista else null, erro) }
+            try { lista = lerCodigosAgora(true) } catch (e: Exception) { erro = "Falhou: ${e.message}" }
+            principal.post { fim(lista, erro) }
         }
+    }
+
+    private fun lerCodigosAgora(permanentes: Boolean): List<Codigo> {
+        val lista = ArrayList<Codigo>()
+        val modos = mutableListOf(3 to "gravado", 7 to "pendente")
+        if (permanentes) modos += 0x0A to "permanente"
+        for ((modo, tipo) in modos) {
+            val r = enviar("%02X".format(modo), 6000)
+            for ((cab, bytes) in ObdElm.mensagens(r)) {
+                ObdElm.codigos(bytes, modo).forEach { lista += Codigo(ObdElm.nomeModulo(cab), it, tipo) }
+            }
+        }
+        if (permanentes) Vigia.codigos(app, lista.filter { it.tipo != "permanente" })
+        return lista
     }
 
     private fun laçoPrincipal() {
@@ -107,6 +114,7 @@ object Obd {
                 estado = "⚠️ ${e.message ?: e.toString()}"
                 ultimoErro = "${java.text.SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())}: ${e.message ?: e}"
             } finally {
+                if (caiu && System.currentTimeMillis() - rpmHora < 3000) Vigia.adaptadorCaiu(app, valores["rpm"])
                 fechar()
             }
             dormir(5_000)
@@ -324,10 +332,20 @@ object Obd {
         lerStatus()
     }
 
-    private fun lerTensao() {
+    private fun lerTensao(): Double? {
         val r = enviar("ATRV")
-        Regex("""(\d{1,2}\.\d)""").find(r)?.let { guardar("v", it.value.toDouble()) }
+        val v = Regex("""(\d{1,2}\.\d)""").find(r)?.value?.toDouble() ?: return null
+        guardar("v", v)
+        synchronized(amostrasV) {
+            amostrasV.addLast(System.currentTimeMillis() to v)
+            while (amostrasV.size > 60) amostrasV.removeFirst()
+        }
+        return v
     }
+
+    private val amostrasV = ArrayDeque<Pair<Long, Double>>()
+    @Volatile private var rpmHora = 0L
+    @Volatile private var ultimaChecagem = 0L
 
     @Volatile var fonteTurbo = ""; private set
     @Volatile var luzInjecao: Boolean? = null; private set
@@ -369,11 +387,13 @@ object Obd {
         guardar("pedal", ((cru - min) / faixa * 100).coerceIn(0.0, 100.0))
     }
 
-    private fun lerPid(pid: Int, chave: String) {
-        if (pid !in suportados) return
+    private fun lerPid(pid: Int, chave: String): Boolean {
+        if (pid !in suportados) return false
         val r = enviar("01%02X".format(pid))
-        if (respostaRuim(r)) return
-        ObdElm.valorPid(pid, ObdElm.doMotor(ObdElm.mensagens(r)))?.let { guardar(chave, it) }
+        if (respostaRuim(r)) return false
+        val v = ObdElm.valorPid(pid, ObdElm.doMotor(ObdElm.mensagens(r))) ?: return false
+        guardar(chave, v)
+        return true
     }
 
     private fun guardar(chave: String, v: Double) {
@@ -388,6 +408,7 @@ object Obd {
     private fun lerSempre() {
         var volta = 0
         var ultimoLog = 0L
+        rpmHora = System.currentTimeMillis()
         while (rodando && !caiu) {
             pedidos.poll()?.invoke()
             if (!carroResponde) {
@@ -395,22 +416,49 @@ object Obd {
                 lerTensao()
                 if (volta % 5 == 0) {
                     val r = enviar("0100", 8000)
-                    if (!respostaRuim(r)) { descobrirPids(r); carroResponde = true; estado = "Conectado ao carro" }
+                    if (!respostaRuim(r)) { descobrirPids(r); carroResponde = true; estado = "Conectado ao carro"; rpmHora = System.currentTimeMillis() }
                 }
                 registrar()
                 volta++; Thread.sleep(2000); continue
             }
-            lerPid(0x0C, "rpm")
+            Vigia.iniciou()
+            val rpmAntes = valores["rpm"]
+            val antesHora = rpmHora
+            val rpm = if (lerPid(0x0C, "rpm")) valores["rpm"] else null
+            if (rpm != null) rpmHora = System.currentTimeMillis()
             lerPid(0x0D, "vel")
             if (volta % 2 == 0) lerPressao()
+            val parado = (rpm ?: 0.0) < 400
+            if (parado || volta % 5 == 0) {
+                // Motor parado: lê a tensão toda volta, para pegar a queda na hora da partida.
+                val vAnt = valores["v"]
+                val v = lerTensao()
+                if (v != null && rpm != null && rpm < 50) Vigia.tensaoRepouso(v)
+                Vigia.amostra(app, v, vAnt, rpm)
+            }
+            // Partida: rotação passou de parado para funcionando. Pega a menor tensão dos últimos 8 s.
+            if (rpm != null && rpm > 400 && (rpmAntes ?: 0.0) < 100 && System.currentTimeMillis() - antesHora < 10_000) {
+                val limite = System.currentTimeMillis() - 8000
+                val minimo = synchronized(amostrasV) { amostrasV.filter { it.first >= limite }.minOfOrNull { it.second } }
+                if (minimo != null) Vigia.partida(app, minimo)
+            }
+            // A cada 2 minutos, procura códigos novos (gravados e pendentes).
+            if (System.currentTimeMillis() - ultimaChecagem > 120_000) {
+                ultimaChecagem = System.currentTimeMillis()
+                try { Vigia.codigos(app, lerCodigosAgora(false)) } catch (_: Exception) {}
+            }
             if (volta % 5 == 0) {
-                lerTensao()
                 lerPid(0x05, "motor"); lerPid(0x0F, "adm"); lerPid(0x04, "carga")
                 lerPedal(); lerPid(0x2F, "comb"); lerPid(0x10, "maf")
             }
             if (volta % 60 == 0) { lerPid(0x33, "baro"); lerStatus() }
             // Se a central parar de responder várias vezes, volta para o modo "chave desligada".
-            if (System.currentTimeMillis() - ultimoDado > 8000) { carroResponde = false; estado = "O carro parou de responder" }
+            if (System.currentTimeMillis() - rpmHora > 8000 && rpmHora != 0L) {
+                carroResponde = false; estado = "O carro parou de responder"
+                // Só é alarme se o alternador ainda estava carregando (motor ligado), não quando desligam a chave.
+                val v = try { lerTensao() } catch (_: Exception) { null }
+                if (v != null && v > 13.3) Vigia.perdeuCarro(app, valores["rpm"])
+            }
             if (System.currentTimeMillis() - ultimoLog > 2000) { registrar(); ultimoLog = System.currentTimeMillis() }
             volta++
         }

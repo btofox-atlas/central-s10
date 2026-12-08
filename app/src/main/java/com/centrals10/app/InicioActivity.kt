@@ -190,7 +190,7 @@ class InicioActivity : Activity() {
             return v
         }
         tBateria = card("Bateria", "-- V"); tMotor = card("Motor", "-- °C"); tRpm = card("Rotação", "--")
-        tRumo = card("Direção", "--")
+        tRumo = card("Turbo", "-- bar")
         cards.setOnClickListener { startActivity(Intent(this, PainelObdActivity::class.java)) }
         for (i in 0 until cards.childCount) cards.getChildAt(i).setOnClickListener {
             startActivity(Intent(this, PainelObdActivity::class.java))
@@ -281,18 +281,22 @@ class InicioActivity : Activity() {
                 val kmh = if (p.hasSpeed()) p.speed * 3.6f else 0f
                 tVel.text = if (kmh < 2f) "0" else "%.0f".format(kmh)
                 tFonteVel.text = if (GpsRadio.recebendo) "GPS do celular" else "GPS"
-                if (p.hasBearing() && kmh >= 5f) tRumo.text = rumo(p.bearing)
             }
             h.postDelayed(this, 1000)
         }
     }
 
     private fun atualizarObd() {
+        val avisos = Vigia.avisosRecentes(this)
         tObd.text = when {
-            Obd.carroResponde -> "🟢 OBD conectado"
+            avisos > 0 -> "⚠️ Vigia: $avisos aviso(s) nas últimas 24 h"
+            Obd.carroResponde -> "🟢 OBD conectado · vigia ligado"
             Obd.conectado -> "🟡 OBD: adaptador ok, carro desligado"
             else -> "⚪ OBD desconectado"
         }
+        tObd.setTextColor(if (avisos > 0) Color.rgb(255, 190, 60) else textoApagado)
+        val tb = Obd.valor("turbo")
+        tRumo.text = if (tb == null) "-- bar" else "%.1f bar".format(tb)
         val v = Obd.valor("v")
         tBateria.text = if (v == null) "-- V" else "%.1f V".format(v)
         tBateria.setTextColor(when {

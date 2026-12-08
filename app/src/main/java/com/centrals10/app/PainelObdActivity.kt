@@ -72,13 +72,14 @@ class PainelObdActivity : Activity() {
         raiz.addView(tEstado)
 
         val abas = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        fun aba(t: String, acao: () -> Unit) = abas.addView(txt(t, 26f, claro, true).apply {
+        fun aba(t: String, acao: () -> Unit) = abas.addView(txt(t, 22f, claro, true).apply {
             gravity = Gravity.CENTER; setPadding(0, px(14f), 0, px(14f)); background = caixa()
             setOnClickListener { acao() }
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(4f), px(12f), px(4f), px(12f)) })
         aba("📊 Painel") { mostrarPainel() }
         aba("📈 Gráfico") { mostrarGrafico() }
         aba("🔍 Códigos") { mostrarCodigos() }
+        aba("🛡 Vigia") { mostrarVigia() }
         raiz.addView(abas)
 
         conteudo = FrameLayout(this)
@@ -194,6 +195,64 @@ class PainelObdActivity : Activity() {
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, px(12f), 0, px(12f)) })
         col.addView(lista)
         conteudo.addView(ScrollView(this).apply { addView(col) })
+    }
+
+    // ================= Vigia =================
+    private fun mostrarVigia() {
+        conteudo.removeAllViews(); atualizar.clear()
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(txt("O vigia observa o carro enquanto você dirige e avisa na tela se algo fugir do normal: " +
+            "central do motor parando de responder, tensão estranha ou código novo. Só observa.", 20f, apagado))
+
+        val bateria = txt("", 26f, claro)
+        col.addView(txt("BATERIA", 18f, Color.rgb(61, 220, 132), true).apply { setPadding(0, px(18f), 0, px(4f)) })
+        col.addView(bateria)
+
+        col.addView(txt("O QUE ACONTECEU", 18f, Color.rgb(61, 220, 132), true).apply { setPadding(0, px(18f), 0, px(4f)) })
+        val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(lista)
+        col.addView(txt("Limpar a lista", 20f, apagado).apply {
+            gravity = Gravity.CENTER; setPadding(0, px(18f), 0, px(18f))
+            setOnClickListener { Vigia.limpar(this@PainelObdActivity); preencherEventos(lista) }
+        })
+        conteudo.addView(ScrollView(this).apply { addView(col) })
+        preencherEventos(lista)
+
+        var ultimaQtd = -1
+        atualizar += {
+            bateria.text = textoBateria()
+            val qtd = Vigia.lista(this).size
+            if (qtd != ultimaQtd) { ultimaQtd = qtd; preencherEventos(lista) }
+        }
+    }
+
+    private fun textoBateria(): String {
+        val sb = StringBuilder()
+        val agora = Obd.valor("v")
+        val rpm = Obd.valor("rpm") ?: 0.0
+        if (agora != null) sb.append("Agora: %.1f V".format(agora) + when {
+            rpm > 500 && agora >= 13.5 -> " (alternador carregando ✔)"
+            rpm > 500 -> " (motor ligado, mas carga baixa)"
+            else -> ""
+        })
+        Vigia.repouso?.let { sb.append("\nMotor desligado: %.1f V (%s)".format(it, Vigia.avaliarRepouso(it))) }
+        Vigia.partidaMin?.let {
+            val quando = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date(Vigia.partidaHora))
+            sb.append("\nÚltima partida ($quando): caiu até %.1f V (%s)".format(it, Vigia.avaliarPartida(it).first))
+        } ?: sb.append("\nPartida: ainda não medida. Ligue a chave, espere o OBD conectar (🟢) e dê a partida.")
+        sb.append("\n\nReferência: desligado ≥ 12,5 V é bom. Na partida, acima de 10 V é bom; abaixo de 9,6 V a bateria está fraca.")
+        return sb.toString()
+    }
+
+    private fun preencherEventos(lista: LinearLayout) {
+        lista.removeAllViews()
+        val evs = Vigia.lista(this)
+        if (evs.isEmpty()) { lista.addView(txt("✅ Nada de estranho registrado.", 24f, Color.rgb(61, 220, 132))); return }
+        val fmt = java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale("pt", "BR"))
+        for (e in evs.take(60)) {
+            lista.addView(txt("${if (e.alerta) "⚠️" else "•"} ${fmt.format(java.util.Date(e.hora))}  ${e.texto}", 21f,
+                if (e.alerta) Color.rgb(255, 190, 60) else claro).apply { setPadding(0, px(6f), 0, px(6f)) })
+        }
     }
 
     private fun textoStatus(): String {

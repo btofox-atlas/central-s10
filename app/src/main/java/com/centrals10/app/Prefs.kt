@@ -72,4 +72,12 @@ object Prefs {
     fun pedalMax(c: Context): Float = sp(c).getFloat("pedal_max", 0f)
     fun setPedal(c: Context, min: Float, max: Float) =
         sp(c).edit().putFloat("pedal_min", min).putFloat("pedal_max", max).apply()
+
+    /** Rádio: última partida (menor tensão e quando). */
+    fun partida(c: Context): Pair<Float, Long>? {
+        val h = sp(c).getLong("partida_hora", 0L)
+        return if (h == 0L) null else sp(c).getFloat("partida_v", 0f) to h
+    }
+    fun setPartida(c: Context, v: Float, hora: Long) =
+        sp(c).edit().putFloat("partida_v", v).putLong("partida_hora", hora).apply()
 }
