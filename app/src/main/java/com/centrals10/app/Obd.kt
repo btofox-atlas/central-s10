@@ -452,7 +452,12 @@ object Obd {
             val rpm = if (lerPid(0x0C, "rpm")) valores["rpm"] else null
             if (rpm != null) rpmHora = System.currentTimeMillis()
             lerPid(0x0D, "vel")
-            if (volta % 2 == 0) lerPressao()
+            // Carro parado com os avisos ligados: fica quase sempre na carroceria (portas, travas) e no motor
+            // só lê rotação, velocidade e tensão; o resto (temperatura, turbo...) a cada 20 s.
+            val rapido = carroceriaAtiva() && (valores["vel"] ?: 0.0) < 5
+            val completa = !rapido || System.currentTimeMillis() - ultimaCompleta > 20_000
+            if (completa) ultimaCompleta = System.currentTimeMillis()
+            if (!rapido && volta % 2 == 0) lerPressao()
             val parado = (rpm ?: 0.0) < 400
             if (parado || volta % 5 == 0) {
                 // Motor parado: lê a tensão toda volta, para pegar a queda na hora da partida.
@@ -478,7 +483,7 @@ object Obd {
                 ultimaChecagem = System.currentTimeMillis()
                 try { Vigia.codigos(app, lerCodigosAgora(false)) } catch (_: Exception) {}
             }
-            if (volta % 5 == 0) {
+            if (completa && (rapido || volta % 5 == 0)) {
                 lerPid(0x05, "motor"); lerPid(0x0F, "adm"); lerPid(0x04, "carga")
                 lerPedal(); lerPid(0x2F, "comb"); lerPid(0x10, "maf")
             }
@@ -498,16 +503,17 @@ object Obd {
     // ================= Espiada na carroceria (alterna com o motor) =================
     @Volatile private var espiadaFim = 0L
 
+    @Volatile private var ultimaCompleta = 0L
+    private fun carroceriaAtiva() = Prefs.swcanProto(app).isNotEmpty() && Prefs.avisosCarro(app) && !escutando
+
+    @Suppress("UNUSED_PARAMETER")
     private fun espiarSePrecisar(rpm: Double?) {
+        if (!carroceriaAtiva()) return
         val proto = Prefs.swcanProto(app)
-        if (proto.isEmpty() || !Prefs.avisosCarro(app) || escutando) return
         val vel = valores["vel"] ?: 0.0
         // (intervalo no motor, tempo na carroceria)
-        val (cada, dur) = when {
-            (rpm ?: 0.0) < 100 -> 2500L to 5000L   // chave ligada, motor parado: mais carroceria
-            vel < 5 -> 6000L to 3000L               // motor ligado, carro parado
-            else -> 10_000L to 1500L                // andando: mais motor (vigia, turbo)
-        }
+        val (cada, dur) = if (vel < 5) 0L to 8000L   // parado: quase sempre na carroceria
+                          else 10_000L to 1500L       // andando: mais motor (vigia, turbo)
         if (System.currentTimeMillis() - espiadaFim < cada) return
         try {
             pararPedido = false
