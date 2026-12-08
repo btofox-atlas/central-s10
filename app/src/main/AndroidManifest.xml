@@ -55,6 +55,29 @@
             </intent-filter>
         </activity>
 
+        <!-- Tela inicial do rádio. A opção "tela inicial" (InicioHome) só é ligada no modo rádio. -->
+        <activity
+            android:name=".InicioActivity"
+            android:exported="true"
+            android:label="Central S10 Início"
+            android:launchMode="singleTask"
+            android:stateNotNeeded="true"
+            android:excludeFromRecents="true"
+            android:clearTaskOnLaunch="true"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+        <activity-alias
+            android:name=".InicioHome"
+            android:targetActivity=".InicioActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Central S10 Início">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- "Compartilhar > Enviar p/ S10" e links geo: (endereços tocados em outros apps) -->
         <activity
             android:name=".ShareActivity"

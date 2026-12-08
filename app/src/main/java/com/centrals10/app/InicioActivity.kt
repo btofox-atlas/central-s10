@@ -1,0 +1,462 @@
+package com.centrals10.app
+
+import android.Manifest
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.GridLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Tela inicial do rádio (launcher): relógio, velocidade, clima, a S10, cards do carro,
+ * player de música e atalhos grandes. Feita para a tela em pé (768x1024), mas se ajusta.
+ */
+class InicioActivity : Activity() {
+    private val h = Handler(Looper.getMainLooper())
+    private var u = 1f   // pixels por "ponto" de desenho (tela de 768 de largura = 1)
+
+    private lateinit var tHora: TextView
+    private lateinit var tData: TextView
+    private lateinit var tClima: TextView
+    private lateinit var tVel: TextView
+    private lateinit var tFonteVel: TextView
+    private lateinit var tRumo: TextView
+    private lateinit var tMusica: TextView
+    private lateinit var tArtista: TextView
+    private lateinit var bPlay: TextView
+    private lateinit var gaveta: View
+    private lateinit var gradeApps: GridLayout
+
+    private var ultimaPos: Location? = null
+    private var controle: MediaController? = null
+
+    // ---------- Cores ----------
+    private val fundo = Color.rgb(8, 12, 20)
+    private val neon = Color.rgb(0, 190, 255)
+    private val cartao = Color.rgb(16, 24, 38)
+    private val textoClaro = Color.rgb(230, 238, 245)
+    private val textoApagado = Color.rgb(130, 145, 160)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val m = resources.displayMetrics
+        u = minOf(m.widthPixels / 768f, m.heightPixels / 1024f).coerceAtLeast(0.5f)
+        if (m.widthPixels > m.heightPixels) u = minOf(m.widthPixels / 1024f, m.heightPixels / 768f) * 0.85f
+        montar()
+        if (Prefs.modo(this) == Prefs.MODO_RADIO) RadioService.iniciar(this)
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 1)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        gaveta.visibility = View.GONE   // tocar em "Início" fecha a lista de apps
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (gaveta.visibility == View.VISIBLE) gaveta.visibility = View.GONE
+        // Sendo a tela inicial, "voltar" não sai dela.
+    }
+
+    override fun onResume() {
+        super.onResume()
+        h.post(relogio)
+        ligarGps()
+        ligarMusica()
+        h.post(clima)
+    }
+
+    override fun onPause() {
+        h.removeCallbacksAndMessages(null)
+        desligarGps()
+        desligarMusica()
+        super.onPause()
+    }
+
+    override fun onRequestPermissionsResult(codigo: Int, p: Array<out String>, r: IntArray) {
+        super.onRequestPermissionsResult(codigo, p, r)
+        ligarGps()
+    }
+
+    // ================= Tela =================
+    private fun px(v: Float) = (v * u).toInt()
+    private fun TextView.tam(v: Float) = setTextSize(TypedValue.COMPLEX_UNIT_PX, v * u)
+
+    private fun txt(t: String, tamanho: Float, cor: Int = textoClaro, negrito: Boolean = false) = TextView(this).apply {
+        text = t; tam(tamanho); setTextColor(cor)
+        if (negrito) typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+    }
+
+    private fun caixa(cor: Int = cartao, borda: Int = Color.argb(70, 0, 190, 255)) = GradientDrawable().apply {
+        setColor(cor); cornerRadius = px(22f).toFloat(); setStroke(px(2f).coerceAtLeast(1), borda)
+    }
+
+    private fun montar() {
+        val raiz = FrameLayout(this)
+        raiz.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.rgb(10, 22, 40), fundo, Color.rgb(4, 6, 10)))
+
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(28f), px(24f), px(28f), px(20f))
+        }
+        raiz.addView(col, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        // --- Topo: hora/data à esquerda, clima à direita ---
+        val topo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val esq = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tHora = txt("--:--", 84f, textoClaro, true)
+        tData = txt("", 26f, textoApagado)
+        esq.addView(tHora); esq.addView(tData)
+        topo.addView(esq, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        tClima = txt("", 40f, textoClaro).apply { gravity = Gravity.END }
+        topo.addView(tClima)
+        col.addView(topo)
+
+        // --- Velocidade ---
+        val vel = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER or Gravity.BOTTOM }
+        tVel = txt("--", 130f, neon, true).apply { includeFontPadding = false }
+        val unid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14f), 0, 0, px(22f)) }
+        unid.addView(txt("km/h", 34f, textoClaro))
+        tFonteVel = txt("GPS", 20f, textoApagado)
+        unid.addView(tFonteVel)
+        vel.addView(tVel); vel.addView(unid)
+        col.addView(vel, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(4f) })
+
+        // --- A S10 ---
+        val foto = FrameLayout(this)
+        foto.addView(View(this).apply {
+            background = GradientDrawable().apply {
+                gradientType = GradientDrawable.RADIAL_GRADIENT
+                colors = intArrayOf(Color.argb(90, 0, 190, 255), Color.TRANSPARENT)
+                gradientRadius = px(330f).toFloat()
+            }
+        }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        foto.addView(ImageView(this).apply {
+            setImageResource(R.drawable.s10); scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+        }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(px(10f), px(6f), px(10f), px(6f)) })
+        col.addView(foto, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
+        // --- Cards do carro ---
+        val cards = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun card(titulo: String, valor: String): TextView {
+            val c = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                background = caixa(); setPadding(px(8f), px(12f), px(8f), px(12f))
+            }
+            val v = txt(valor, 34f, textoClaro, true).apply { gravity = Gravity.CENTER }
+            c.addView(v); c.addView(txt(titulo, 19f, textoApagado).apply { gravity = Gravity.CENTER })
+            cards.addView(c, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(5f), 0, px(5f), 0) })
+            return v
+        }
+        card("Bateria", "-- V"); card("Motor", "-- °C"); card("Rotação", "--")
+        tRumo = card("Direção", "--")
+        col.addView(cards, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
+        col.addView(txt("Bateria, motor e rotação: pelo OBD na próxima versão", 17f, textoApagado).apply {
+            gravity = Gravity.CENTER; setPadding(0, px(4f), 0, 0)
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        // --- Player ---
+        val player = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = caixa(); setPadding(px(20f), px(12f), px(12f), px(12f))
+        }
+        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tMusica = txt("Nenhuma música tocando", 26f, textoClaro, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        tArtista = txt("", 20f, textoApagado).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        info.addView(tMusica); info.addView(tArtista)
+        info.setOnClickListener { abrirMusica() }
+        player.addView(info, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        fun botaoMidia(s: String, acao: () -> Unit) = txt(s, 44f, neon).apply {
+            gravity = Gravity.CENTER; setPadding(px(16f), px(4f), px(16f), px(4f)); setOnClickListener { acao() }
+        }.also { player.addView(it) }
+        botaoMidia("⏮") { controle?.transportControls?.skipToPrevious() ?: abrirMusica() }
+        bPlay = botaoMidia("▶") {
+            val c = controle
+            if (c == null) abrirMusica()
+            else if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause()
+            else c.transportControls.play()
+        }
+        botaoMidia("⏭") { controle?.transportControls?.skipToNext() ?: abrirMusica() }
+        col.addView(player, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(12f) })
+
+        // --- Atalhos ---
+        val dock = GridLayout(this).apply { columnCount = 3 }
+        fun atalho(icone: String, nome: String, acao: () -> Unit) {
+            val b = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                background = caixa(Color.rgb(14, 30, 50)); setPadding(0, px(12f), 0, px(12f))
+                setOnClickListener { acao() }
+            }
+            b.addView(txt(icone, 36f).apply { gravity = Gravity.CENTER })
+            b.addView(txt(nome, 22f, textoClaro).apply { gravity = Gravity.CENTER })
+            dock.addView(b, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply {
+                width = 0; setMargins(px(5f), px(5f), px(5f), px(5f))
+            })
+        }
+        atalho("🧭", "Waze") { abrirApp("com.waze") ?: abrirApp("com.google.android.apps.maps") }
+        atalho("🎵", "Spotify") { abrirMusica() }
+        atalho("📞", "Telefone") {
+            try { startActivity(Intent(Intent.ACTION_DIAL)) } catch (_: Exception) { aviso("Não achei o app de telefone") }
+        }
+        atalho("▦", "Apps") { abrirGaveta() }
+        atalho("🚗", "Central S10") { startActivity(Intent(this, MainActivity::class.java)) }
+        atalho("⚙", "Ajustes") { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        col.addView(dock, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
+
+        // --- Gaveta com todos os apps (por cima de tudo) ---
+        gradeApps = GridLayout(this).apply { columnCount = 4; setPadding(px(16f), px(16f), px(16f), px(16f)) }
+        val rolagem = ScrollView(this).apply { addView(gradeApps) }
+        val g = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.argb(245, 6, 10, 18))
+            visibility = View.GONE; isClickable = true
+        }
+        val cab = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(px(28f), px(24f), px(20f), 0); gravity = Gravity.CENTER_VERTICAL }
+        cab.addView(txt("Todos os apps", 40f, textoClaro, true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        cab.addView(txt("✕", 48f, neon).apply { setPadding(px(20f), 0, px(20f), 0); setOnClickListener { g.visibility = View.GONE } })
+        g.addView(cab)
+        g.addView(rolagem, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        gaveta = g
+        raiz.addView(g, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        setContentView(raiz)
+    }
+
+    // ================= Relógio e velocidade =================
+    private val fmtHora = SimpleDateFormat("HH:mm", Locale("pt", "BR"))
+    private val fmtData = SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR"))
+
+    private val relogio = object : Runnable {
+        override fun run() {
+            val agora = Date()
+            tHora.text = fmtHora.format(agora)
+            tData.text = fmtData.format(agora).replaceFirstChar { it.uppercase() }
+            val p = ultimaPos
+            if (p == null || System.currentTimeMillis() - p.time > 6000) {
+                tVel.text = "--"; tFonteVel.text = "sem GPS"
+            } else {
+                val kmh = if (p.hasSpeed()) p.speed * 3.6f else 0f
+                tVel.text = if (kmh < 2f) "0" else "%.0f".format(kmh)
+                tFonteVel.text = if (GpsRadio.recebendo) "GPS do celular" else "GPS"
+                if (p.hasBearing() && kmh >= 5f) tRumo.text = rumo(p.bearing)
+            }
+            h.postDelayed(this, 1000)
+        }
+    }
+
+    private fun rumo(graus: Float): String {
+        val nomes = arrayOf("N", "NE", "L", "SE", "S", "SO", "O", "NO")
+        return nomes[(((graus % 360) + 360 + 22.5f) / 45f).toInt() % 8]
+    }
+
+    private val ouvinteGps = object : LocationListener {
+        override fun onLocationChanged(l: Location) { ultimaPos = l }
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
+        override fun onProviderEnabled(p: String) {}
+        override fun onProviderDisabled(p: String) {}
+    }
+
+    @Suppress("MissingPermission")
+    private fun ligarGps() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
+        val lm = getSystemService(LOCATION_SERVICE) as LocationManager
+        try {
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, ouvinteGps, Looper.getMainLooper())
+            if (ultimaPos == null) ultimaPos = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+        } catch (_: Exception) {}
+    }
+
+    private fun desligarGps() {
+        try { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(ouvinteGps) } catch (_: Exception) {}
+    }
+
+    // ================= Clima (Open-Meteo, grátis, sem cadastro) =================
+    private val clima = object : Runnable {
+        override fun run() {
+            val salvo = Prefs.clima(this@InicioActivity)
+            if (salvo != null) tClima.text = salvo
+            val p = ultimaPos ?: ultimaPosicaoConhecida()
+            val velho = System.currentTimeMillis() - Prefs.climaHora(this@InicioActivity) > 30 * 60 * 1000L
+            if (p != null && (velho || salvo == null)) {
+                val lat = p.latitude; val lon = p.longitude
+                Thread {
+                    val t = buscarClima(lat, lon) ?: return@Thread
+                    Prefs.setClima(this@InicioActivity, t)
+                    runOnUiThread { tClima.text = t }
+                }.start()
+            }
+            h.postDelayed(this, if (p == null) 60_000L else 10 * 60 * 1000L)
+        }
+    }
+
+    @Suppress("MissingPermission")
+    private fun ultimaPosicaoConhecida(): Location? = try {
+        val lm = getSystemService(LOCATION_SERVICE) as LocationManager
+        lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+    } catch (_: Exception) { null }
+
+    private fun buscarClima(lat: Double, lon: Double): String? = try {
+        val url = URL("https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f&current=temperature_2m,weather_code,is_day&timezone=auto"
+            .format(Locale.US, lat, lon))
+        val c = url.openConnection() as HttpURLConnection
+        c.connectTimeout = 8000; c.readTimeout = 8000
+        val j = JSONObject(c.inputStream.bufferedReader().readText()).getJSONObject("current")
+        val temp = j.getDouble("temperature_2m")
+        "%s %.0f°".format(iconeClima(j.getInt("weather_code"), j.optInt("is_day", 1) == 1), temp)
+    } catch (_: Exception) { null }
+
+    private fun iconeClima(cod: Int, dia: Boolean) = when (cod) {
+        0 -> if (dia) "☀️" else "🌙"
+        1, 2 -> if (dia) "🌤" else "☁️"
+        3 -> "☁️"
+        45, 48 -> "🌫"
+        in 51..67, in 80..82 -> "🌧"
+        in 71..77, 85, 86 -> "❄️"
+        in 95..99 -> "⛈"
+        else -> "🌡"
+    }
+
+    // ================= Música =================
+    private val ouvinteSessoes = MediaSessionManager.OnActiveSessionsChangedListener { lista -> escolherControle(lista) }
+
+    private val cbMidia = object : MediaController.Callback() {
+        override fun onMetadataChanged(m: MediaMetadata?) = mostrarMusica()
+        override fun onPlaybackStateChanged(s: PlaybackState?) = mostrarMusica()
+        override fun onSessionDestroyed() { controle = null; mostrarMusica() }
+    }
+
+    private fun ligarMusica() {
+        if (!AvisosService.permitido(this)) {
+            tMusica.text = "Toque para permitir o controle da música"
+            tArtista.text = "Ative o Central S10 em \"Acesso às notificações\""
+            tMusica.setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            return
+        }
+        tMusica.setOnClickListener { abrirMusica() }
+        try {
+            val msm = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
+            val eu = ComponentName(this, AvisosService::class.java)
+            msm.addOnActiveSessionsChangedListener(ouvinteSessoes, eu)
+            escolherControle(msm.getActiveSessions(eu))
+        } catch (_: Exception) { }
+    }
+
+    private fun desligarMusica() {
+        try { (getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager).removeOnActiveSessionsChangedListener(ouvinteSessoes) } catch (_: Exception) {}
+        controle?.unregisterCallback(cbMidia)
+    }
+
+    private fun escolherControle(lista: List<MediaController>?) {
+        controle?.unregisterCallback(cbMidia)
+        // Prefere quem está tocando; senão, o primeiro da lista.
+        controle = lista?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: lista?.firstOrNull()
+        controle?.registerCallback(cbMidia, h)
+        mostrarMusica()
+    }
+
+    private fun mostrarMusica() {
+        val c = controle
+        val md = c?.metadata
+        val titulo = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        if (c == null || titulo.isNullOrBlank()) {
+            tMusica.text = "Nenhuma música tocando"; tArtista.text = "Toque para abrir o Spotify"; bPlay.text = "▶"
+            return
+        }
+        tMusica.text = titulo
+        tArtista.text = md.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: nomeDoApp(c.packageName)
+        bPlay.text = if (c.playbackState?.state == PlaybackState.STATE_PLAYING) "⏸" else "▶"
+    }
+
+    private fun abrirMusica() {
+        controle?.packageName?.let { if (abrirApp(it) != null) return }
+        abrirApp("com.spotify.music") ?: aviso("Spotify não está instalado")
+    }
+
+    // ================= Apps =================
+    private fun abrirApp(pkg: String): Unit? {
+        val i = packageManager.getLaunchIntentForPackage(pkg) ?: return null
+        return try { startActivity(i) } catch (_: Exception) { null }
+    }
+
+    private fun nomeDoApp(pkg: String) = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Exception) { "" }
+
+    @Suppress("DEPRECATION")
+    private fun abrirGaveta() {
+        gradeApps.removeAllViews()
+        val apps = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .sortedBy { it.loadLabel(packageManager).toString().lowercase() }
+        for (a in apps) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(px(6f), px(14f), px(6f), px(14f))
+                setOnClickListener {
+                    try {
+                        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                            .setClassName(a.activityInfo.packageName, a.activityInfo.name)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        gaveta.visibility = View.GONE
+                    } catch (_: Exception) { aviso("Não abriu") }
+                }
+            }
+            item.addView(ImageView(this).apply { setImageDrawable(a.loadIcon(packageManager)) },
+                LinearLayout.LayoutParams(px(96f), px(96f)))
+            item.addView(txt(a.loadLabel(packageManager).toString(), 20f, textoClaro).apply {
+                gravity = Gravity.CENTER; maxLines = 2
+            })
+            gradeApps.addView(item, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply { width = 0 })
+        }
+        gaveta.visibility = View.VISIBLE
+    }
+
+    private fun aviso(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
+
+    companion object {
+        /** Liga a opção "tela inicial" só no rádio (no celular ela fica desligada). */
+        fun ajustarLauncher(c: Context) {
+            val ligar = Prefs.modo(c) == Prefs.MODO_RADIO
+            val estado = if (ligar) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            val comp = ComponentName(c, "com.centrals10.app.InicioHome")
+            try {
+                if (c.packageManager.getComponentEnabledSetting(comp) != estado)
+                    c.packageManager.setComponentEnabledSetting(comp, estado, PackageManager.DONT_KILL_APP)
+            } catch (_: Exception) {}
+        }
+    }
+}

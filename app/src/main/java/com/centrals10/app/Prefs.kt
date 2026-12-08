@@ -54,4 +54,10 @@ object Prefs {
     /** Rádio: lê o aviso em voz alta. */
     fun avisoVoz(c: Context): Boolean = sp(c).getBoolean("aviso_voz", false)
     fun setAvisoVoz(c: Context, v: Boolean) = sp(c).edit().putBoolean("aviso_voz", v).apply()
+
+    /** Rádio: último clima buscado ("☀️ 27°") e quando. */
+    fun clima(c: Context): String? = sp(c).getString("clima", null)
+    fun climaHora(c: Context): Long = sp(c).getLong("clima_hora", 0L)
+    fun setClima(c: Context, t: String) =
+        sp(c).edit().putString("clima", t).putLong("clima_hora", System.currentTimeMillis()).apply()
 }

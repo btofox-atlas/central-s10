@@ -8,5 +8,6 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
         if (Prefs.modo(c) == Prefs.MODO_RADIO) RadioService.iniciar(c)
+        InicioActivity.ajustarLauncher(c)
     }
 }

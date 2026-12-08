@@ -82,8 +82,8 @@ class MainActivity : Activity() {
         raiz.removeAllViews()
         statusGps = null
         when (Prefs.modo(this)) {
-            Prefs.MODO_RADIO -> { RadioService.iniciar(this); telaRadio() }
-            Prefs.MODO_CELULAR -> telaCelular()
+            Prefs.MODO_RADIO -> { RadioService.iniciar(this); InicioActivity.ajustarLauncher(this); telaRadio() }
+            Prefs.MODO_CELULAR -> { InicioActivity.ajustarLauncher(this); telaCelular() }
             else -> telaEscolha()
         }
     }
@@ -101,6 +101,19 @@ class MainActivity : Activity() {
         titulo("Central S10 · Rádio")
         val ip = Rede.meuIp()
         texto(if (ip != null) "✅ Esperando destinos do celular\nIP deste rádio: $ip" else "⚠️ Sem Wi-Fi: conecte o rádio no Starlink")
+
+        secao("Tela inicial")
+        botao("🏠  Abrir a tela inicial da S10") { startActivity(Intent(this, InicioActivity::class.java)) }
+        botao("Usar como tela inicial do rádio") {
+            try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
+            catch (_: Exception) { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)) }
+        }
+        texto("Na lista, escolha \"Central S10 Início\" e \"Sempre\". O botão Início do rádio passa a abrir ela. " +
+            "Para voltar à tela de fábrica, é só escolher a outra nessa mesma lista.")
+        val musica = AvisosService.permitido(this)
+        botao((if (musica) "✓ " else "") + "Deixar a tela inicial controlar a música") {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
 
         secao("Abrir a rota no")
         val nav = Prefs.appNav(this)
