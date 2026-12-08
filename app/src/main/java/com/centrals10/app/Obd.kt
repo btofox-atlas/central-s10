@@ -12,6 +12,7 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
@@ -95,7 +96,7 @@ object Obd {
         while (rodando) {
             try {
                 if (Prefs.modo(app) != Prefs.MODO_RADIO || !Prefs.obdAuto(app)) { estado = "Desligado nos ajustes"; dormir(10_000); continue }
-                val dev = procurar() ?: run { dormir(8_000); null } ?: continue
+                val dev = procurar() ?: run { dormir(4_000); null } ?: continue
                 conectar(dev)
                 iniciarElm()
                 lerSempre()
@@ -104,6 +105,7 @@ object Obd {
             } catch (e: Exception) {
                 Log.w(TAG, "OBD: $e")
                 estado = "⚠️ ${e.message ?: e.toString()}"
+                ultimoErro = "${java.text.SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())}: ${e.message ?: e}"
             } finally {
                 fechar()
             }
@@ -125,25 +127,41 @@ object Obd {
             estado = "Falta a permissão de localização (abra a tela inicial)"; return null
         }
         val nome = Prefs.obdNome(app).lowercase()
-        estado = "Procurando o adaptador \"${Prefs.obdNome(app)}\"…"
+        tentativas++
+        estado = "Procurando o adaptador \"${Prefs.obdNome(app)}\"… (tentativa $tentativas)"
         val achou = CountDownLatch(1)
         var dev: BluetoothDevice? = null
+        val vistos = HashSet<String>()
+        var falha = 0
         val cb = object : ScanCallback() {
             override fun onScanResult(t: Int, r: ScanResult) {
+                vistos += r.device.address
                 val n = (r.scanRecord?.deviceName ?: r.device.name ?: "").lowercase()
-                if (dev == null && n.contains(nome)) { dev = r.device; achou.countDown() }
+                // Pelo nome, ou pelo serviço de dados dos adaptadores Vgate/vLinker (18F0).
+                val servicoObd = r.scanRecord?.serviceUuids?.any { it.uuid == u16(0x18F0) } == true
+                if (dev == null && (n.contains(nome) || servicoObd)) { dev = r.device; achou.countDown() }
             }
+            override fun onScanFailed(codigo: Int) { falha = codigo; achou.countDown() }
         }
-        val scanner = ad.bluetoothLeScanner ?: return null
+        val scanner = ad.bluetoothLeScanner ?: run { estado = "Busca BLE indisponível"; return null }
+        val ajustes = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         try {
-            scanner.startScan(cb)
-            achou.await(12, TimeUnit.SECONDS)
+            scanner.startScan(null, ajustes, cb)
+            achou.await(20, TimeUnit.SECONDS)
         } finally {
             try { scanner.stopScan(cb) } catch (_: Exception) {}
         }
-        if (dev == null) estado = "Adaptador não encontrado (chave ligada? vLinker na tomada?)"
+        if (dev == null) estado = when {
+            falha != 0 -> "A busca Bluetooth falhou (código $falha). Tentativa $tentativas. Desligue e ligue o Bluetooth do rádio."
+            vistos.isEmpty() -> "Não viu nenhum aparelho Bluetooth (tentativa $tentativas). Localização do rádio ligada?"
+            else -> "Viu ${vistos.size} aparelhos, mas nenhum \"${Prefs.obdNome(app)}\" (tentativa $tentativas). Chave ligada? vLinker na tomada?"
+        }
         return dev
     }
+
+    @Volatile var tentativas = 0; private set
+    /** Último erro de conexão (fica na tela para ajudar a achar o problema). */
+    @Volatile var ultimoErro: String? = null; private set
 
     private var gatt: BluetoothGatt? = null
     private var chNotif: BluetoothGattCharacteristic? = null

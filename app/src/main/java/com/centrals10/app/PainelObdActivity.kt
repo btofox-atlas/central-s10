@@ -99,7 +99,9 @@ class PainelObdActivity : Activity() {
 
     private fun textoEstado(): String {
         val ponto = if (Obd.carroResponde) "🟢" else if (Obd.conectado) "🟡" else "⚪"
-        return "$ponto ${Obd.estado}" + if (Obd.carroResponde && Obd.protocolo.isNotBlank()) "  ·  protocolo ${Obd.protocolo}" else ""
+        return "$ponto ${Obd.estado}" +
+            (if (Obd.carroResponde && Obd.protocolo.isNotBlank()) "  ·  protocolo ${Obd.protocolo}" else "") +
+            (if (!Obd.carroResponde && Obd.ultimoErro != null) "\nÚltimo erro: ${Obd.ultimoErro}" else "")
     }
 
     // ================= Painel =================
