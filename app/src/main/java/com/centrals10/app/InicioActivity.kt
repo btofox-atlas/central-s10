@@ -53,6 +53,10 @@ class InicioActivity : Activity() {
     private lateinit var tVel: TextView
     private lateinit var tFonteVel: TextView
     private lateinit var tRumo: TextView
+    private lateinit var tObd: TextView
+    private lateinit var tBateria: TextView
+    private lateinit var tMotor: TextView
+    private lateinit var tRpm: TextView
     private lateinit var tMusica: TextView
     private lateinit var tArtista: TextView
     private lateinit var bPlay: TextView
@@ -77,7 +81,8 @@ class InicioActivity : Activity() {
         montar()
         if (Prefs.modo(this) == Prefs.MODO_RADIO) RadioService.iniciar(this)
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 1)
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
+                Manifest.permission.ACCESS_BACKGROUND_LOCATION), 1)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -135,26 +140,27 @@ class InicioActivity : Activity() {
         }
         raiz.addView(col, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
-        // --- Topo: hora/data à esquerda, clima à direita ---
+        // --- Topo: hora, data, clima e OBD à esquerda; velocidade à direita ---
         val topo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val esq = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        tHora = txt("--:--", 84f, textoClaro, true)
-        tData = txt("", 26f, textoApagado)
-        esq.addView(tHora); esq.addView(tData)
+        tHora = txt("--:--", 84f, textoClaro, true).apply { includeFontPadding = false }
+        tData = txt("", 24f, textoApagado)
+        tClima = txt("", 34f, textoClaro).apply { setPadding(0, px(6f), 0, 0) }
+        tObd = txt("", 22f, textoApagado).apply {
+            setPadding(0, px(6f), 0, 0)
+            setOnClickListener { startActivity(Intent(this@InicioActivity, PainelObdActivity::class.java)) }
+        }
+        esq.addView(tHora); esq.addView(tData); esq.addView(tClima); esq.addView(tObd)
         topo.addView(esq, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        tClima = txt("", 40f, textoClaro).apply { gravity = Gravity.END }
-        topo.addView(tClima)
-        col.addView(topo)
-
-        // --- Velocidade ---
-        val vel = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER or Gravity.BOTTOM }
-        tVel = txt("--", 130f, neon, true).apply { includeFontPadding = false }
-        val unid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14f), 0, 0, px(22f)) }
-        unid.addView(txt("km/h", 34f, textoClaro))
+        val vel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
+        tVel = txt("--", 150f, neon, true).apply { includeFontPadding = false; gravity = Gravity.END }
+        val unid = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        unid.addView(txt("km/h  ", 30f, textoClaro))
         tFonteVel = txt("GPS", 20f, textoApagado)
         unid.addView(tFonteVel)
         vel.addView(tVel); vel.addView(unid)
-        col.addView(vel, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(4f) })
+        topo.addView(vel)
+        col.addView(topo)
 
         // --- A S10 ---
         val foto = FrameLayout(this)
@@ -183,12 +189,13 @@ class InicioActivity : Activity() {
             cards.addView(c, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(5f), 0, px(5f), 0) })
             return v
         }
-        card("Bateria", "-- V"); card("Motor", "-- °C"); card("Rotação", "--")
+        tBateria = card("Bateria", "-- V"); tMotor = card("Motor", "-- °C"); tRpm = card("Rotação", "--")
         tRumo = card("Direção", "--")
+        cards.setOnClickListener { startActivity(Intent(this, PainelObdActivity::class.java)) }
+        for (i in 0 until cards.childCount) cards.getChildAt(i).setOnClickListener {
+            startActivity(Intent(this, PainelObdActivity::class.java))
+        }
         col.addView(cards, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
-        col.addView(txt("Bateria, motor e rotação: pelo OBD na próxima versão", 17f, textoApagado).apply {
-            gravity = Gravity.CENTER; setPadding(0, px(4f), 0, 0)
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         // --- Player ---
         val player = LinearLayout(this).apply {
@@ -230,9 +237,7 @@ class InicioActivity : Activity() {
         }
         atalho("🧭", "Waze") { abrirApp("com.waze") ?: abrirApp("com.google.android.apps.maps") }
         atalho("🎵", "Spotify") { abrirMusica() }
-        atalho("📞", "Telefone") {
-            try { startActivity(Intent(Intent.ACTION_DIAL)) } catch (_: Exception) { aviso("Não achei o app de telefone") }
-        }
+        atalho("📊", "Painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
         atalho("▦", "Apps") { abrirGaveta() }
         atalho("🚗", "Central S10") { startActivity(Intent(this, MainActivity::class.java)) }
         atalho("⚙", "Ajustes") { startActivity(Intent(Settings.ACTION_SETTINGS)) }
@@ -265,8 +270,12 @@ class InicioActivity : Activity() {
             val agora = Date()
             tHora.text = fmtHora.format(agora)
             tData.text = fmtData.format(agora).replaceFirstChar { it.uppercase() }
+            atualizarObd()
             val p = ultimaPos
-            if (p == null || System.currentTimeMillis() - p.time > 6000) {
+            val velObd = Obd.valor("vel")
+            if (velObd != null) {
+                tVel.text = "%.0f".format(velObd); tFonteVel.text = "OBD"
+            } else if (p == null || System.currentTimeMillis() - p.time > 6000) {
                 tVel.text = "--"; tFonteVel.text = "sem GPS"
             } else {
                 val kmh = if (p.hasSpeed()) p.speed * 3.6f else 0f
@@ -276,6 +285,27 @@ class InicioActivity : Activity() {
             }
             h.postDelayed(this, 1000)
         }
+    }
+
+    private fun atualizarObd() {
+        tObd.text = when {
+            Obd.carroResponde -> "🟢 OBD conectado"
+            Obd.conectado -> "🟡 OBD: adaptador ok, carro desligado"
+            else -> "⚪ OBD desconectado"
+        }
+        val v = Obd.valor("v")
+        tBateria.text = if (v == null) "-- V" else "%.1f V".format(v)
+        tBateria.setTextColor(when {
+            v == null -> textoClaro
+            v < 11.8 -> Color.rgb(255, 90, 80)
+            v < 12.2 -> Color.rgb(255, 190, 60)
+            else -> textoClaro
+        })
+        val t = Obd.valor("motor")
+        tMotor.text = if (t == null) "-- °C" else "%.0f °C".format(t)
+        tMotor.setTextColor(if (t != null && t >= 105) Color.rgb(255, 90, 80) else textoClaro)
+        val r = Obd.valor("rpm")
+        tRpm.text = if (r == null) "--" else "%.0f".format(r)
     }
 
     private fun rumo(graus: Float): String {

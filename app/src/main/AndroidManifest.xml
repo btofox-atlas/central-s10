@@ -101,7 +101,7 @@
         <service
             android:name=".RadioService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|location">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Recebe destinos do celular na rede local" />
@@ -115,6 +115,12 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <activity
+            android:name=".PainelObdActivity"
+            android:exported="false"
+            android:label="Painel OBD"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
 
         <service
             android:name=".GpsCelularService"

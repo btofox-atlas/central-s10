@@ -60,4 +60,10 @@ object Prefs {
     fun climaHora(c: Context): Long = sp(c).getLong("clima_hora", 0L)
     fun setClima(c: Context, t: String) =
         sp(c).edit().putString("clima", t).putLong("clima_hora", System.currentTimeMillis()).apply()
+
+    /** Rádio: nome (ou parte do nome) do adaptador OBD e se conecta sozinho. */
+    fun obdNome(c: Context): String = sp(c).getString("obd_nome", "vLinker") ?: "vLinker"
+    fun setObdNome(c: Context, v: String) = sp(c).edit().putString("obd_nome", v).apply()
+    fun obdAuto(c: Context): Boolean = sp(c).getBoolean("obd_auto", true)
+    fun setObdAuto(c: Context, v: Boolean) = sp(c).edit().putBoolean("obd_auto", v).apply()
 }

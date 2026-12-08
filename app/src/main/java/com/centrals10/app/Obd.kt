@@ -1,0 +1,382 @@
+package com.centrals10.app
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/**
+ * OBD no rádio: conecta no vLinker (ELM327 pelo BLE), lê os dados ao vivo e, quando pedido, os códigos.
+ * SÓ LEITURA: nunca manda o comando 04 (apagar códigos) nem nada que mude o carro.
+ * Roda numa thread própria, iniciada pelo RadioService.
+ */
+@SuppressLint("MissingPermission")
+object Obd {
+    private const val TAG = "CentralS10"
+
+    // ----- Estado para as telas -----
+    @Volatile var estado = "Desligado"; private set
+    @Volatile var conectado = false; private set          // adaptador conectado
+    @Volatile var carroResponde = false; private set      // central do motor respondendo
+    @Volatile var protocolo = ""; private set
+    @Volatile var ultimoDado = 0L; private set
+    val valores = ConcurrentHashMap<String, Double>()
+    private val historico = HashMap<String, ArrayDeque<Float>>()
+    private const val MAX_HIST = 300
+
+    fun hist(chave: String): FloatArray = synchronized(historico) { historico[chave]?.toFloatArray() ?: FloatArray(0) }
+
+    /** Valor atual, se for recente (menos de 10 s). */
+    fun valor(chave: String): Double? =
+        if (System.currentTimeMillis() - ultimoDado < 10_000) valores[chave] else null
+
+    data class Codigo(val modulo: String, val codigo: String, val tipo: String)
+
+    // ----- Thread de trabalho -----
+    private var thread: Thread? = null
+    @Volatile private var rodando = false
+    private val pedidos = LinkedBlockingQueue<() -> Unit>()
+    private lateinit var app: Context
+
+    fun iniciar(c: Context) {
+        app = c.applicationContext
+        if (thread?.isAlive == true) return
+        rodando = true
+        thread = Thread({ laçoPrincipal() }, "obd").apply { isDaemon = true; start() }
+    }
+
+    fun parar() {
+        rodando = false
+        thread?.interrupt()
+    }
+
+    /** Lê os códigos de defeito (modos 03, 07 e 0A). Resposta na thread principal. */
+    fun lerCodigos(fim: (List<Codigo>?, String?) -> Unit) {
+        val principal = Handler(Looper.getMainLooper())
+        if (!carroResponde) { fim(null, "O carro não está respondendo. Ligue a chave e espere conectar."); return }
+        pedidos.offer {
+            val lista = ArrayList<Codigo>()
+            var erro: String? = null
+            try {
+                for ((modo, tipo) in listOf(3 to "gravado", 7 to "pendente", 0x0A to "permanente")) {
+                    val r = enviar("%02X".format(modo), 6000)
+                    for ((cab, bytes) in ObdElm.mensagens(r)) {
+                        ObdElm.codigos(bytes, modo).forEach { lista += Codigo(ObdElm.nomeModulo(cab), it, tipo) }
+                    }
+                }
+            } catch (e: Exception) { erro = "Falhou: ${e.message}" }
+            principal.post { fim(if (erro == null) lista else null, erro) }
+        }
+    }
+
+    private fun laçoPrincipal() {
+        while (rodando) {
+            try {
+                if (Prefs.modo(app) != Prefs.MODO_RADIO || !Prefs.obdAuto(app)) { estado = "Desligado nos ajustes"; dormir(10_000); continue }
+                val dev = procurar() ?: run { dormir(8_000); null } ?: continue
+                conectar(dev)
+                iniciarElm()
+                lerSempre()
+            } catch (e: InterruptedException) {
+                break
+            } catch (e: Exception) {
+                Log.w(TAG, "OBD: $e")
+                estado = "⚠️ ${e.message ?: e.toString()}"
+            } finally {
+                fechar()
+            }
+            dormir(5_000)
+        }
+        estado = "Desligado"
+    }
+
+    private fun dormir(ms: Long) { try { Thread.sleep(ms) } catch (_: InterruptedException) { rodando = false } }
+
+    // ================= Bluetooth (BLE) =================
+    private fun adaptador(): BluetoothAdapter? = (app.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+
+    /** Procura o adaptador pelo nome (o vLinker MC+ muda de endereço a cada vez que liga). */
+    private fun procurar(): BluetoothDevice? {
+        val ad = adaptador() ?: run { estado = "Este aparelho não tem Bluetooth para apps"; return null }
+        if (!ad.isEnabled) { estado = "Bluetooth do Android desligado"; return null }
+        if (app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            estado = "Falta a permissão de localização (abra a tela inicial)"; return null
+        }
+        val nome = Prefs.obdNome(app).lowercase()
+        estado = "Procurando o adaptador \"${Prefs.obdNome(app)}\"…"
+        val achou = CountDownLatch(1)
+        var dev: BluetoothDevice? = null
+        val cb = object : ScanCallback() {
+            override fun onScanResult(t: Int, r: ScanResult) {
+                val n = (r.scanRecord?.deviceName ?: r.device.name ?: "").lowercase()
+                if (dev == null && n.contains(nome)) { dev = r.device; achou.countDown() }
+            }
+        }
+        val scanner = ad.bluetoothLeScanner ?: return null
+        try {
+            scanner.startScan(cb)
+            achou.await(12, TimeUnit.SECONDS)
+        } finally {
+            try { scanner.stopScan(cb) } catch (_: Exception) {}
+        }
+        if (dev == null) estado = "Adaptador não encontrado (chave ligada? vLinker na tomada?)"
+        return dev
+    }
+
+    private var gatt: BluetoothGatt? = null
+    private var chNotif: BluetoothGattCharacteristic? = null
+    private var chEscrita: BluetoothGattCharacteristic? = null
+    private val buffer = StringBuilder()
+    private val trava = Object()
+    @Volatile private var caiu = false
+    private var esperaConexao = CountDownLatch(1)
+    private var esperaServicos = CountDownLatch(1)
+    private var esperaEscrita = CountDownLatch(1)
+
+    private val callback = object : BluetoothGattCallback() {
+        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, novo: Int) {
+            if (novo == BluetoothProfile.STATE_CONNECTED) esperaConexao.countDown()
+            else if (novo == BluetoothProfile.STATE_DISCONNECTED) {
+                caiu = true; conectado = false; carroResponde = false
+                esperaConexao.countDown(); esperaServicos.countDown(); esperaEscrita.countDown()
+                synchronized(trava) { trava.notifyAll() }
+            }
+        }
+        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) { esperaServicos.countDown() }
+        override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) { esperaEscrita.countDown() }
+        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) { esperaEscrita.countDown() }
+        @Deprecated("Deprecated in Java")
+        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
+            val v = c.value ?: return
+            synchronized(trava) { buffer.append(String(v, Charsets.ISO_8859_1)); trava.notifyAll() }
+        }
+    }
+
+    private fun u16(x: Int) = UUID.fromString("0000%04x-0000-1000-8000-00805f9b34fb".format(x))
+    private val CCCD = u16(0x2902)
+    // Mesmos perfis do obdtool: serviço, notificação, escrita.
+    private val perfis = listOf(
+        Triple(u16(0x18F0), u16(0x2AF0), u16(0x2AF1)),     // Vgate / vLinker
+        Triple(u16(0xFFF0), u16(0xFFF1), u16(0xFFF2)),
+        Triple(u16(0xFFE0), u16(0xFFE1), u16(0xFFE1)),
+        Triple(UUID.fromString("49535343-fe7d-4ae5-8fa9-9fafd205e455"),
+            UUID.fromString("49535343-1e4d-4bd9-ba61-23c647249616"),
+            UUID.fromString("49535343-8841-43f4-a8d4-ecbe34729bb3")),
+        Triple(UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e"),
+            UUID.fromString("6e400003-b5a3-f393-e0a9-e50e24dcca9e"),
+            UUID.fromString("6e400002-b5a3-f393-e0a9-e50e24dcca9e")),
+    )
+    private val padrao = setOf(u16(0x1800), u16(0x1801), u16(0x180A), u16(0x180F))
+
+    private fun podeNotificar(c: BluetoothGattCharacteristic) =
+        c.properties and (BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
+    private fun podeEscrever(c: BluetoothGattCharacteristic) =
+        c.properties and (BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+
+    @Suppress("DEPRECATION")
+    private fun conectar(dev: BluetoothDevice) {
+        estado = "Conectando em ${dev.name ?: "adaptador"}…"
+        caiu = false
+        esperaConexao = CountDownLatch(1); esperaServicos = CountDownLatch(1)
+        val g = dev.connectGatt(app, false, callback, BluetoothDevice.TRANSPORT_LE) ?: throw Exception("não conectou")
+        gatt = g
+        if (!esperaConexao.await(15, TimeUnit.SECONDS) || caiu) throw Exception("o adaptador não aceitou a conexão")
+        Thread.sleep(300)
+        g.discoverServices()
+        if (!esperaServicos.await(15, TimeUnit.SECONDS) || caiu) throw Exception("não achou os serviços do adaptador")
+
+        var n: BluetoothGattCharacteristic? = null; var w: BluetoothGattCharacteristic? = null
+        for ((s, cn, cw) in perfis) {
+            val serv = g.getService(s) ?: continue
+            val a = serv.getCharacteristic(cn); val b = serv.getCharacteristic(cw)
+            if (a != null && b != null && podeNotificar(a) && podeEscrever(b)) { n = a; w = b; break }
+        }
+        if (n == null) for (serv in g.services) {
+            if (serv.uuid in padrao) continue
+            val a = serv.characteristics.firstOrNull { podeNotificar(it) }
+            val b = serv.characteristics.firstOrNull { podeEscrever(it) }
+            if (a != null && b != null) { n = a; w = b; break }
+        }
+        if (n == null || w == null) throw Exception("adaptador sem canal de dados conhecido")
+        chNotif = n; chEscrita = w
+
+        g.setCharacteristicNotification(n, true)
+        n.getDescriptor(CCCD)?.let { d ->
+            d.value = if (n.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0)
+                BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE else BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+            esperaEscrita = CountDownLatch(1)
+            g.writeDescriptor(d)
+            esperaEscrita.await(5, TimeUnit.SECONDS)
+        }
+        conectado = true
+        estado = "Adaptador conectado"
+    }
+
+    private fun fechar() {
+        conectado = false; carroResponde = false
+        try { gatt?.disconnect(); gatt?.close() } catch (_: Exception) {}
+        gatt = null
+    }
+
+    /** Manda um comando ao ELM e devolve a resposta (até o ">"). */
+    @Suppress("DEPRECATION")
+    private fun enviar(cmd: String, tempoMs: Long = 2500): String {
+        val g = gatt ?: throw Exception("desconectado")
+        val w = chEscrita ?: throw Exception("desconectado")
+        synchronized(trava) { buffer.setLength(0) }
+        val dados = (cmd + "\r").toByteArray(Charsets.ISO_8859_1)
+        w.writeType = if (w.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)
+            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        var i = 0
+        while (i < dados.size) {
+            val pedaco = dados.copyOfRange(i, minOf(i + 20, dados.size)); i += 20
+            esperaEscrita = CountDownLatch(1)
+            w.value = pedaco
+            if (!g.writeCharacteristic(w)) { Thread.sleep(50); if (!g.writeCharacteristic(w)) throw Exception("falha ao escrever") }
+            esperaEscrita.await(2, TimeUnit.SECONDS)
+        }
+        val limite = System.currentTimeMillis() + tempoMs
+        synchronized(trava) {
+            while (!buffer.contains('>')) {
+                if (caiu) throw Exception("o adaptador desconectou")
+                val falta = limite - System.currentTimeMillis()
+                if (falta <= 0) break
+                trava.wait(falta)
+            }
+            return buffer.toString().substringBefore('>').trim()
+        }
+    }
+
+    // ================= ELM327 e leituras =================
+    private var suportados: Set<Int> = emptySet()
+
+    private fun respostaRuim(r: String) = r.isBlank() || listOf("NO DATA", "UNABLE", "ERROR", "STOPPED", "?").any { r.uppercase().contains(it) }
+
+    private fun iniciarElm() {
+        estado = "Iniciando o adaptador…"
+        enviar("ATZ", 4000); Thread.sleep(500)
+        for (c in listOf("ATE0", "ATL0", "ATS1", "ATH1", "ATAT1")) enviar(c)
+        lerTensao()
+        // A S10 usa CAN 11 bits 500k (protocolo 6). Se não responder, deixa o adaptador procurar.
+        enviar("ATSP6")
+        var r = enviar("0100", 6000)
+        if (respostaRuim(r)) { enviar("ATSP0"); r = enviar("0100", 15000) }
+        if (respostaRuim(r)) {
+            carroResponde = false
+            estado = "Adaptador conectado; o carro não responde (chave desligada?)"
+            return
+        }
+        descobrirPids(r)
+        protocolo = enviar("ATDPN").removePrefix("A")
+        carroResponde = true
+        estado = "Conectado ao carro"
+    }
+
+    private fun descobrirPids(r0100: String) {
+        val s = HashSet<Int>()
+        s += ObdElm.pidsSuportados(0x00, ObdElm.doMotor(ObdElm.mensagens(r0100)))
+        for (base in listOf(0x20, 0x40)) {
+            if (base !in s) break
+            s += ObdElm.pidsSuportados(base, ObdElm.doMotor(ObdElm.mensagens(enviar("01%02X".format(base)))))
+        }
+        suportados = s
+    }
+
+    private fun lerTensao() {
+        val r = enviar("ATRV")
+        Regex("""(\d{1,2}\.\d)""").find(r)?.let { guardar("v", it.value.toDouble()) }
+    }
+
+    private fun lerPid(pid: Int, chave: String) {
+        if (pid !in suportados) return
+        val r = enviar("01%02X".format(pid))
+        if (respostaRuim(r)) return
+        ObdElm.valorPid(pid, ObdElm.doMotor(ObdElm.mensagens(r)))?.let { guardar(chave, it) }
+    }
+
+    private fun guardar(chave: String, v: Double) {
+        valores[chave] = v
+        ultimoDado = System.currentTimeMillis()
+        synchronized(historico) {
+            val h = historico.getOrPut(chave) { ArrayDeque() }
+            h.addLast(v.toFloat()); while (h.size > MAX_HIST) h.removeFirst()
+        }
+    }
+
+    private fun lerSempre() {
+        var volta = 0
+        var ultimoLog = 0L
+        while (rodando && !caiu) {
+            pedidos.poll()?.invoke()
+            if (!carroResponde) {
+                // Chave desligada: só a tensão, e tenta o carro de novo de tempos em tempos.
+                lerTensao()
+                if (volta % 5 == 0) {
+                    val r = enviar("0100", 8000)
+                    if (!respostaRuim(r)) { descobrirPids(r); carroResponde = true; estado = "Conectado ao carro" }
+                }
+                registrar()
+                volta++; Thread.sleep(2000); continue
+            }
+            lerPid(0x0C, "rpm")
+            lerPid(0x0D, "vel")
+            if (volta % 2 == 0) {
+                lerPid(0x0B, "map")
+                val map = valores["map"]; val baro = valores["baro"] ?: 92.0
+                if (map != null) guardar("turbo", ((map - baro) / 100.0).coerceAtLeast(0.0))
+            }
+            if (volta % 5 == 0) {
+                lerTensao()
+                lerPid(0x05, "motor"); lerPid(0x0F, "adm"); lerPid(0x04, "carga")
+                lerPid(0x49, "pedal"); lerPid(0x11, "pedal"); lerPid(0x2F, "comb"); lerPid(0x10, "maf")
+            }
+            if (volta % 60 == 0) lerPid(0x33, "baro")
+            // Se a central parar de responder várias vezes, volta para o modo "chave desligada".
+            if (System.currentTimeMillis() - ultimoDado > 8000) { carroResponde = false; estado = "O carro parou de responder" }
+            if (System.currentTimeMillis() - ultimoLog > 2000) { registrar(); ultimoLog = System.currentTimeMillis() }
+            volta++
+        }
+    }
+
+    // ================= Registro em arquivo (para investigar o painel apagando) =================
+    private val fmtDia = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    private val fmtHora = SimpleDateFormat("HH:mm:ss", Locale.US)
+
+    private fun registrar() {
+        try {
+            val pasta = File(app.getExternalFilesDir(null), "obd").apply { mkdirs() }
+            val agora = Date()
+            val f = File(pasta, "obd-${fmtDia.format(agora)}.csv")
+            val novo = !f.exists()
+            f.appendText(buildString {
+                if (novo) append("hora,tensao_v,rpm,vel_kmh,motor_c,admissao_c,turbo_bar,carga_pct,carro_responde\n")
+                fun v(k: String) = valores[k]?.let { "%.1f".format(Locale.US, it) } ?: ""
+                append("${fmtHora.format(agora)},${v("v")},${v("rpm")},${v("vel")},${v("motor")},${v("adm")},${v("turbo")},${v("carga")},${if (carroResponde) 1 else 0}\n")
+            })
+            // Guarda só os últimos 30 dias.
+            pasta.listFiles()?.sortedBy { it.name }?.dropLast(30)?.forEach { it.delete() }
+        } catch (_: Exception) {}
+    }
+}

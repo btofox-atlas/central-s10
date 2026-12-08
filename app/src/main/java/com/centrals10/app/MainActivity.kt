@@ -140,6 +140,21 @@ class MainActivity : Activity() {
         texto("Na tela que abrir, toque em \"Selecionar app de local fictício\" e escolha Central S10. " +
             "Assim o Waze usa o GPS do celular quando ele está no carro, e o do rádio quando não está.")
 
+        secao("OBD (vLinker)")
+        texto(if (Obd.carroResponde) "🟢 " + Obd.estado else if (Obd.conectado) "🟡 " + Obd.estado else "⚪ " + Obd.estado)
+        botao("📊  Abrir o painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
+        val obdAuto = Prefs.obdAuto(this)
+        botao("Conectar sozinho no adaptador: " + if (obdAuto) "SIM" else "NÃO") { Prefs.setObdAuto(this, !obdAuto); montar() }
+        val campoObd = EditText(this).apply {
+            hint = "Nome do adaptador"; setText(Prefs.obdNome(this@MainActivity))
+            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+        }
+        raiz.addView(campoObd)
+        botaoPequeno("Salvar nome do adaptador") {
+            Prefs.setObdNome(this, campoObd.text.toString().trim().ifBlank { "vLinker" }); montar()
+        }.also { raiz.addView(it) }
+        texto("Os dados ficam registrados no rádio (pasta Android/data/com.centrals10.app/files/obd) para investigar o painel apagando.")
+
         secao("Avisos do celular (WhatsApp…)")
         texto("As mensagens aparecem num cartão em cima do Waze" +
             if (Settings.canDrawOverlays(this)) "." else " (precisa da permissão 1 acima).")
