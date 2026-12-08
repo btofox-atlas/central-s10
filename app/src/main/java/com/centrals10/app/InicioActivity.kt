@@ -78,6 +78,7 @@ class InicioActivity : Activity() {
     private lateinit var gradeDock: GridLayout
     private val blocosNormais = ArrayList<View>()   // somem no modo Waze
     private var modoWaze = false
+    private var ultimaTrazida = 0L
     private var ultimaChecagemWaze = 0L
     private lateinit var painelMsgs: View
     private lateinit var listaMsgs: LinearLayout
@@ -110,6 +111,23 @@ class InicioActivity : Activity() {
         gaveta.visibility = View.GONE   // tocar em "Início" fecha a lista de apps
         painelMsgs.visibility = View.GONE
         checarWaze(true)
+        trazerWaze()
+    }
+
+    // Voltou de outra tela (Painel OBD, Ajustes...): o Waze pode ter ficado para trás
+    override fun onRestart() {
+        super.onRestart()
+        checarWaze(true)
+        trazerWaze()
+    }
+
+    /** Se o Waze está aberto, traz a janela dele de volta para cima (ao voltar para a tela da S10 ela fica por trás). */
+    private fun trazerWaze() {
+        if (!modoWaze) return
+        val t = System.currentTimeMillis()
+        if (t - ultimaTrazida < 3000) return
+        ultimaTrazida = t
+        h.postDelayed({ if (modoWaze) TelaDividida.abrirWaze(this) }, 300)
     }
 
     @Deprecated("Deprecated in Java")
