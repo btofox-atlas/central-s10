@@ -1,7 +1,12 @@
 package com.centrals10.app
 
+import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.bluetooth.BluetoothManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.PowerManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
@@ -45,14 +50,29 @@ class MainActivity : Activity() {
         if (i?.getBooleanExtra(EXTRA_ABRIR_ULTIMO, false) == true) abrirUltimo()
     }
 
+    private var statusGps: TextView? = null
+    private val atualizarStatus = object : Runnable {
+        override fun run() {
+            if (Prefs.modo(this@MainActivity) == Prefs.MODO_RADIO) statusGps?.text = textoGpsRadio()
+            raiz.postDelayed(this, 1000)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         montar()
         procurarAtualizacao(silencioso = true)
+        raiz.postDelayed(atualizarStatus, 1000)
+    }
+
+    override fun onPause() {
+        raiz.removeCallbacks(atualizarStatus)
+        super.onPause()
     }
 
     private fun montar() {
         raiz.removeAllViews()
+        statusGps = null
         when (Prefs.modo(this)) {
             Prefs.MODO_RADIO -> { RadioService.iniciar(this); telaRadio() }
             Prefs.MODO_CELULAR -> telaCelular()
@@ -90,7 +110,22 @@ class MainActivity : Activity() {
         val instalar = Atualizador.podeInstalar(this)
         botao((if (instalar) "✓ " else "2. ") + "Deixar o app se atualizar") { startActivity(Atualizador.telaPermissao(this)) }
 
+        secao("GPS do celular")
+        statusGps = texto(textoGpsRadio())
+        botao((if (GpsRadio.recebendo) "✓ " else "3. ") + "Escolher o Central S10 como \"app de local fictício\"") {
+            try { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+        texto("Na tela que abrir, toque em \"Selecionar app de local fictício\" e escolha Central S10. " +
+            "Assim o Waze usa o GPS do celular quando ele está no carro, e o do rádio quando não está.")
+
         rodape()
+    }
+
+    private fun textoGpsRadio(): String = when {
+        GpsRadio.erro != null -> "⚠️ " + GpsRadio.erro
+        GpsRadio.recebendo -> "📡 Usando o GPS do celular (precisão %.0f m)".format(GpsRadio.ultimaPrecisao)
+        else -> "Usando o GPS do próprio rádio (celular não está mandando)"
     }
 
     // ---------- Celular ----------
@@ -134,11 +169,57 @@ class MainActivity : Activity() {
         botaoPequeno("Salvar IP") { Prefs.setIpRadio(this, campoIp.text.toString().trim().ifBlank { null }); montar() }
             .also { raiz.addView(it) }
 
+        secao("GPS do celular no rádio")
+        texto("Quando o celular conecta no Bluetooth do carro, ele manda o GPS dele para o Waze do rádio.")
+        val nomeCarro = Prefs.btCarroNome(this)
+        botao((if (nomeCarro != null) "✓ Carro: $nomeCarro" else "1. Escolher o Bluetooth do carro")) { escolherCarro() }
+        val temLoc = tem(Manifest.permission.ACCESS_FINE_LOCATION)
+        val temFundo = Build.VERSION.SDK_INT < 29 || tem(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        botao((if (temLoc && temFundo) "✓ " else "2. ") + "Localização: \"Permitir o tempo todo\"") {
+            if (!temLoc) requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 2)
+            else if (!temFundo) requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 3)
+        }
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        val semRestricao = pm.isIgnoringBatteryOptimizations(packageName)
+        botao((if (semRestricao) "✓ " else "3. ") + "Bateria: sem restrição para este app") {
+            @Suppress("BatteryLife")
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        }
+        statusGps = texto(if (GpsCelularService.ativo) "📡 Mandando o GPS para o rádio agora" else "GPS desligado (liga sozinho no carro)")
+        linha(
+            botaoPequeno("▶ Mandar agora") { GpsCelularService.ligar(this); raiz.postDelayed({ montar() }, 800) },
+            botaoPequeno("⏹ Parar") { GpsCelularService.desligar(this); raiz.postDelayed({ montar() }, 800) },
+        )
+
         secao("Permissões (uma vez só)")
         val instalar = Atualizador.podeInstalar(this)
         botao((if (instalar) "✓ " else "") + "Deixar o app se atualizar") { startActivity(Atualizador.telaPermissao(this)) }
 
         rodape()
+    }
+
+    private fun tem(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    @Suppress("MissingPermission")
+    private fun escolherCarro() {
+        if (Build.VERSION.SDK_INT >= 31 && !tem(Manifest.permission.BLUETOOTH_CONNECT)) {
+            requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 4); return
+        }
+        val bt = (getSystemService(BLUETOOTH_SERVICE) as BluetoothManager).adapter
+        val lista = bt?.bondedDevices?.toList()?.sortedBy { it.name ?: "" } ?: emptyList()
+        if (lista.isEmpty()) { texto("Nenhum aparelho Bluetooth pareado."); return }
+        AlertDialog.Builder(this)
+            .setTitle("Qual é o Bluetooth do rádio da S10?")
+            .setItems(lista.map { it.name ?: it.address }.toTypedArray()) { _, i ->
+                Prefs.setBtCarro(this, lista[i].address, lista[i].name ?: lista[i].address)
+                montar()
+            }
+            .show()
+    }
+
+    override fun onRequestPermissionsResult(codigo: Int, permissoes: Array<out String>, resultados: IntArray) {
+        super.onRequestPermissionsResult(codigo, permissoes, resultados)
+        if (codigo == 4 && resultados.firstOrNull() == PackageManager.PERMISSION_GRANTED) escolherCarro() else montar()
     }
 
     // ---------- Comum ----------

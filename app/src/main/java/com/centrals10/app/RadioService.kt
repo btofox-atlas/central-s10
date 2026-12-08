@@ -41,6 +41,7 @@ class RadioService : Service() {
         criarCanal(this)
         startForeground(1, notificacaoFixa())
         iniciarServidor()
+        GpsRadio.iniciar(this)
         principal.postDelayed(verificarAtualizacao, 60_000L)    // 1 min depois de ligar
     }
 

@@ -25,10 +25,15 @@ $apk = 'app\build\outputs\apk\release\central-s10.apk'
 Copy-Item 'app\build\outputs\apk\release\app-release.apk' $apk -Force
 
 # 3) Guarda no histórico (git) e publica no GitHub
+# (o git escreve avisos na saída de erro: não tratar como falha, conferir o código de saída)
+$ErrorActionPreference = 'Continue'
+if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { $env:Path = "C:\Program Files\GitHub CLI;" + $env:Path }
 git add -A
-git commit -m "Versão $nome`n`n$Novidades" | Out-Null
+git commit -q -m "Versão $nome`n`n$Novidades`n`nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+if ($LASTEXITCODE -ne 0) { throw 'Commit falhou.' }
 git tag "v$codigo"
-git push origin HEAD --tags
+git push -q origin HEAD --tags
+if ($LASTEXITCODE -ne 0) { throw 'Push falhou.' }
 gh release create "v$codigo" $apk --title "Versão $nome" --notes $Novidades
 if ($LASTEXITCODE -ne 0) { throw 'Não publicou no GitHub.' }
 
