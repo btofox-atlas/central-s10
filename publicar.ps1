@@ -1,4 +1,4 @@
-# Publica uma versão nova da Central S10 no GitHub.
+﻿# Publica uma versão nova da Central S10 no GitHub.
 # O celular e o rádio baixam sozinhos (o rádio olha a cada 6 h; o celular avisa depois de enviar um destino).
 #
 # Uso:  .\publicar.ps1 "o que mudou nesta versão"
