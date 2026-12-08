@@ -25,6 +25,7 @@ class S10View(c: Context) : View(c) {
     private val path = Path()
     private val tinta = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL_AND_STROKE; strokeWidth = 1f }
     private val brilho = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+    private val linha = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val sombra = Paint(Paint.ANTI_ALIAS_FLAG)
     private val texto = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.LEFT }
 
@@ -120,6 +121,7 @@ class S10View(c: Context) : View(c) {
             path.close()
             tinta.color = p.cor
             canvas.drawPath(path, tinta)
+            if (p.contorno != 0) { linha.color = p.contorno; linha.strokeWidth = w / 380f; canvas.drawPath(path, linha) }
         }
         for (b in q.brilhos) {
             if (b.raio < 2f) continue
