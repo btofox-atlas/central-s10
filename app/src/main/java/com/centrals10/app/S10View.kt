@@ -51,7 +51,7 @@ class S10View(c: Context) : View(c) {
             MotionEvent.ACTION_DOWN -> { xToque = ev.x; xInicio = ev.x; parent?.requestDisallowInterceptTouchEvent(true) }
             MotionEvent.ACTION_MOVE -> {
                 val dx = ev.x - xToque; xToque = ev.x
-                cena.yaw -= dx / width * 3.2
+                cena.yaw += dx / width * 3.2
                 alvoYaw = cena.yaw
                 arrastouAte = System.currentTimeMillis() + 12_000
             }

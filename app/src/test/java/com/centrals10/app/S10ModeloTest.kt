@@ -26,7 +26,7 @@ class S10ModeloTest {
         exportar(S10Modelo.Cena().apply { yaw = 2.5; lanterna = true; freio = true; setaE = true }, "2-traseira-freio")
         exportar(S10Modelo.Cena().apply { yaw = 0.9; portas[0] = 1.0; portas[2] = 1.0; luzInterna = 1.0; lanterna = true }, "3-portas-abertas")
         exportar(S10Modelo.Cena().apply { yaw = -0.7; farolAlto = true; setaD = true; portas[1] = 1.0 }, "4-lado-direito")
-        exportar(S10Modelo.Cena().apply { yaw = 1.57; pitch = 0.1 }, "5-lado")
+        exportar(S10Modelo.Cena().apply { yaw = 1.57; pitch = 0.25; portas[0] = 1.0 }, "5-tras-porta-motorista")
         exportar(S10Modelo.Cena().apply { yaw = 3.4; re = true; lanterna = true }, "6-re")
     }
 }

@@ -51,7 +51,7 @@ object Obd {
 
     /** Valor atual, se for recente (menos de 10 s). */
     fun valor(chave: String): Double? =
-        if (System.currentTimeMillis() - ultimoDado < 10_000) valores[chave] else null
+        if (System.currentTimeMillis() - ultimoDado < 35_000) valores[chave] else null
 
     data class Codigo(val modulo: String, val codigo: String, val tipo: String)
 

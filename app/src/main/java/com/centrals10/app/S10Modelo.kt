@@ -311,7 +311,7 @@ object S10Modelo {
             val xs = FloatArray(vs.size); val ys = FloatArray(vs.size)
             for (i in vs.indices) {
                 val k = foco / (dist - vs[i].z)
-                xs[i] = (w / 2 + vs[i].x * k).toFloat(); ys[i] = (h * 0.54 - vs[i].y * k).toFloat()
+                xs[i] = (w / 2 - vs[i].x * k).toFloat(); ys[i] = (h * 0.54 - vs[i].y * k).toFloat()
             }
             val acesa = luzCor(f.luz, e)
             val cor = if (acesa != null) acesa.first else {
@@ -322,12 +322,12 @@ object S10Modelo {
             itens += Item(chave, idx, Poligono(xs, ys, cor))
             if (acesa != null && acesa.second > 0) {
                 val k = foco / (dist - c.z)
-                brilhos += Brilho((w / 2 + c.x * k).toFloat(), (h * 0.54 - c.y * k).toFloat(), (0.32 * acesa.second * k).toFloat(), acesa.first)
+                brilhos += Brilho((w / 2 - c.x * k).toFloat(), (h * 0.54 - c.y * k).toFloat(), (0.32 * acesa.second * k).toFloat(), acesa.first)
             }
         }
         if (e.luzInterna > 0.01) {
             val c = vista(V(0.4, 1.45, 0.0)); val k = foco / (dist - c.z)
-            brilhos += Brilho((w / 2 + c.x * k).toFloat(), (h * 0.54 - c.y * k).toFloat(), (0.45 * k * e.luzInterna).toFloat(), rgb(150, 120, 80))
+            brilhos += Brilho((w / 2 - c.x * k).toFloat(), (h * 0.54 - c.y * k).toFloat(), (0.45 * k * e.luzInterna).toFloat(), rgb(150, 120, 80))
         }
         itens.sortWith(compareBy<Item> { it.chave }.thenBy { it.ordem })
         return Quadro(itens.map { it.poli }, brilhos)
