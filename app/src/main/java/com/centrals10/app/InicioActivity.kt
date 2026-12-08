@@ -71,6 +71,10 @@ class InicioActivity : Activity() {
     private lateinit var linhaWaze: LinearLayout
     private lateinit var dockWaze: LinearLayout
     private lateinit var tMsgsWaze: TextView
+    private lateinit var painelPortoes: FrameLayout
+    private lateinit var areaWidget: FrameLayout
+    private val hostWidget by lazy { android.appwidget.AppWidgetHost(applicationContext, 4782) }
+    private var widgetPendente = 0
     private lateinit var dock: View
     private lateinit var avisoWaze: View
     private val iconesDock = ArrayList<View>()
@@ -314,7 +318,7 @@ class InicioActivity : Activity() {
         col.addView(player, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(12f) })
 
         // --- Atalhos ---
-        val dock = GridLayout(this).apply { columnCount = 3 }
+        val dock = GridLayout(this).apply { columnCount = 4 }
         this.dock = dock; gradeDock = dock
         fun atalho(icone: String, nome: String, acao: () -> Unit): TextView {
             val b = LinearLayout(this).apply {
@@ -332,6 +336,8 @@ class InicioActivity : Activity() {
         }
         atalho("🧭", "Destino") { escolherDestino() }
         atalho("🗺", "Waze") { TelaDividida.abrirWaze(this) }
+        atalho("🏠", "Portões") { abrirPortoes() }
+        atalho("🎵", "Música") { abrirMusica() }
         atalho("📊", "Painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
         atalho("▦", "Apps") { abrirGaveta() }
         atalho("🚗", "Central S10") { startActivity(Intent(this, MainActivity::class.java)) }.also { blocosNormais += it.parent as View }
@@ -339,18 +345,19 @@ class InicioActivity : Activity() {
         col.addView(dock, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
         // Modo Waze: uma fileira só, botões baixos
         dockWaze = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
-        fun botaoWaze(t: String, acao: () -> Unit) = txt(t, 19f, textoClaro).apply {
+        fun botaoWaze(t: String, acao: () -> Unit) = txt(t, 18f, textoClaro).apply {
             ellipsize = android.text.TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER; maxLines = 1
-            background = caixa(Color.rgb(14, 30, 50)); setPadding(px(2f), px(14f), px(2f), px(14f))
+            gravity = Gravity.CENTER; maxLines = 2
+            background = caixa(Color.rgb(14, 30, 50)); setPadding(px(2f), px(8f), px(2f), px(8f))
             setOnClickListener { acao() }
         }.also { dockWaze.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(3f), 0, px(3f), 0) }) }
-        botaoWaze("🗺 Waze") { TelaDividida.abrirWaze(this) }
-        botaoWaze("🧭 Destino") { escolherDestino() }
-        tMsgsWaze = botaoWaze("💬 Msgs") { abrirMensagens() }
-        botaoWaze("📊 OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
-        botaoWaze("🚗 S10") { startActivity(Intent(this, MainActivity::class.java)) }
-        botaoWaze("▦ Apps") { abrirGaveta() }
+        botaoWaze("🗺\nWaze") { TelaDividida.abrirWaze(this) }
+        botaoWaze("🧭\nDestino") { escolherDestino() }
+        botaoWaze("🏠\nPortões") { abrirPortoes() }
+        tMsgsWaze = botaoWaze("💬\nMsgs") { abrirMensagens() }
+        botaoWaze("📊\nOBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
+        botaoWaze("🚗\nS10") { startActivity(Intent(this, MainActivity::class.java)) }
+        botaoWaze("▦\nApps") { abrirGaveta() }
         col.addView(dockWaze, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
 
         // --- Gaveta com todos os apps (por cima de tudo) ---
@@ -381,6 +388,36 @@ class InicioActivity : Activity() {
         pm.addView(ScrollView(this).apply { addView(listaMsgs) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         painelMsgs = pm
         raiz.addView(pm, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        // --- Portões: widget do PPA ON (por cima, encostado embaixo para não ficar atrás do Waze) ---
+        painelPortoes = FrameLayout(this).apply {
+            setBackgroundColor(Color.argb(170, 0, 0, 0)); visibility = View.GONE
+            setOnClickListener { visibility = View.GONE }   // tocar fora fecha
+        }
+        val cartaoP = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = caixa(Color.rgb(12, 18, 28))
+            setPadding(px(20f), px(16f), px(20f), px(16f)); isClickable = true
+        }
+        val cabP = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        cabP.addView(txt("🏠 Portões", 34f, textoClaro, true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        cabP.addView(txt("✕", 44f, neon).apply { setPadding(px(20f), 0, px(8f), 0); setOnClickListener { painelPortoes.visibility = View.GONE } })
+        cartaoP.addView(cabP)
+        areaWidget = FrameLayout(this)
+        cartaoP.addView(areaWidget, LinearLayout.LayoutParams(MATCH_PARENT, px(400f)).apply { topMargin = px(10f); bottomMargin = px(10f) })
+        val rodP = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        rodP.addView(txt("Abrir o PPA ON", 22f, neon).apply {
+            gravity = Gravity.CENTER; setPadding(0, px(12f), 0, px(12f)); background = caixa(Color.rgb(14, 30, 50))
+            setOnClickListener { painelPortoes.visibility = View.GONE; abrirPpa() }
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { rightMargin = px(6f) })
+        rodP.addView(txt("Trocar o widget", 22f, textoApagado).apply {
+            gravity = Gravity.CENTER; setPadding(0, px(12f), 0, px(12f)); background = caixa(Color.rgb(14, 30, 50))
+            setOnClickListener { escolherWidget() }
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = px(6f) })
+        cartaoP.addView(rodP)
+        painelPortoes.addView(cartaoP, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            gravity = Gravity.BOTTOM; setMargins(px(16f), 0, px(16f), px(16f))
+        })
+        raiz.addView(painelPortoes, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         setContentView(raiz)
     }
@@ -693,9 +730,121 @@ class InicioActivity : Activity() {
         val n = Mensagens.naoLidas
         tMsgs.text = if (n > 0) "Mensagens ($n)" else "Mensagens"
         tMsgs.setTextColor(if (n > 0) Color.rgb(61, 220, 132) else textoClaro)
-        tMsgsWaze.text = if (n > 0) "💬 Msgs ($n)" else "💬 Msgs"
+        tMsgsWaze.text = if (n > 0) "💬\nMsgs ($n)" else "💬\nMsgs"
         tMsgsWaze.setTextColor(if (n > 0) Color.rgb(61, 220, 132) else textoClaro)
         if (painelMsgs.visibility == View.VISIBLE) montarMsgs()
+    }
+
+    // ================= Portões (widget do PPA ON) =================
+    private val PEDE_LIGAR = 41
+    private val PEDE_CONFIGURAR = 42
+
+    override fun onStart() {
+        super.onStart()
+        try { hostWidget.startListening() } catch (_: Exception) { }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        try { hostWidget.stopListening() } catch (_: Exception) { }
+    }
+
+    private fun abrirPpa() {
+        val pkg = Portoes.pacotePpa(this)
+        val i = pkg?.let { packageManager.getLaunchIntentForPackage(it) }
+        if (i != null) startActivity(i)
+        else android.widget.Toast.makeText(this, "PPA ON não está instalado neste aparelho", android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    private fun abrirPortoes() {
+        val id = Prefs.portaoWidget(this)
+        val am = android.appwidget.AppWidgetManager.getInstance(this)
+        if (id == 0 || am.getAppWidgetInfo(id) == null) { escolherWidget(); return }
+        mostrarWidget(id)
+        painelPortoes.visibility = View.VISIBLE
+    }
+
+    private fun mostrarWidget(id: Int) {
+        val am = android.appwidget.AppWidgetManager.getInstance(this)
+        val info = am.getAppWidgetInfo(id) ?: return
+        areaWidget.removeAllViews()
+        val v = hostWidget.createView(applicationContext, id, info)
+        // tamanho em dp que o widget vai ocupar (largura da tela x 400 px)
+        val d = resources.displayMetrics.density
+        val wDp = (resources.displayMetrics.widthPixels / d).toInt() - 80
+        val hDp = (px(400f) / d).toInt()
+        try { v.updateAppWidgetSize(null, wDp, hDp, wDp, hDp) } catch (_: Exception) { }
+        areaWidget.addView(v, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    /** Lista os widgets (os do PPA ON primeiro) para escolher qual vai no painel dos portões. */
+    private fun escolherWidget() {
+        val am = android.appwidget.AppWidgetManager.getInstance(this)
+        val todos = am.installedProviders
+        val ppa = Portoes.pacotePpa(this)
+        val lista = todos.filter { it.provider.packageName == ppa }.ifEmpty { todos }
+            .sortedBy { it.provider.packageName }
+        if (lista.isEmpty()) {
+            android.widget.Toast.makeText(this, "Nenhum widget encontrado. Instale o PPA ON no rádio.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        val nomes = lista.map { p ->
+            val app = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(p.provider.packageName, 0)) } catch (_: Exception) { p.provider.packageName }
+            "$app: ${p.loadLabel(packageManager)}"
+        }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle(if (lista.first().provider.packageName == ppa) "Qual widget do PPA ON?" else "PPA ON não achado. Escolha o widget:")
+            .setItems(nomes) { _, n -> ligarWidget(lista[n]) }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun ligarWidget(p: android.appwidget.AppWidgetProviderInfo) {
+        val am = android.appwidget.AppWidgetManager.getInstance(this)
+        val antigo = Prefs.portaoWidget(this)
+        val id = hostWidget.allocateAppWidgetId()
+        widgetPendente = id
+        if (antigo != 0 && antigo != id) try { hostWidget.deleteAppWidgetId(antigo) } catch (_: Exception) { }
+        Prefs.setPortaoWidget(this, 0)
+        if (am.bindAppWidgetIdIfAllowed(id, p.provider)) configurarWidget(id)
+        else {
+            // o Android pergunta uma vez se a Central S10 pode mostrar widgets
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, p.provider), PEDE_LIGAR)
+        }
+    }
+
+    private fun configurarWidget(id: Int) {
+        val info = android.appwidget.AppWidgetManager.getInstance(this).getAppWidgetInfo(id)
+        if (info?.configure != null) {
+            try { hostWidget.startAppWidgetConfigureActivityForResult(this, id, 0, PEDE_CONFIGURAR, null); return }
+            catch (e: Exception) { android.util.Log.w("Inicio", "configurar widget: $e") }
+        }
+        widgetPronto(id)
+    }
+
+    private fun widgetPronto(id: Int) {
+        Prefs.setPortaoWidget(this, id)
+        widgetPendente = 0
+        mostrarWidget(id)
+        painelPortoes.visibility = View.VISIBLE
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        val id = widgetPendente
+        if (id == 0 || (requestCode != PEDE_LIGAR && requestCode != PEDE_CONFIGURAR)) return
+        if (resultCode != RESULT_OK) {
+            try { hostWidget.deleteAppWidgetId(id) } catch (_: Exception) { }
+            widgetPendente = 0
+            android.widget.Toast.makeText(this, "Widget não foi colocado", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (requestCode == PEDE_LIGAR) configurarWidget(id) else widgetPronto(id)
     }
 
     private fun abrirMensagens() {
