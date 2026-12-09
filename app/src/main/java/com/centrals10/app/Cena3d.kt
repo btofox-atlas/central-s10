@@ -52,7 +52,8 @@ class Cena3d(val modelo: Glb.Modelo) {
         camera[0] = alvo[0] + (dist * cos(pitch) * sin(yaw)).toFloat()
         camera[1] = alvo[1] + (dist * sin(pitch)).toFloat()
         camera[2] = alvo[2] + (dist * cos(pitch) * cos(yaw)).toFloat()
-        val p = Mat4.perspectiva(vfov.toFloat(), aspecto, 1f, (dist * 2.5).toFloat())
+        // perto/longe justos no carro (+ brilhos no chão): mais precisão no depth de 16 bits (o v3 tem lataria com lado de dentro)
+        val p = Mat4.perspectiva(vfov.toFloat(), aspecto, max(1.0, dist - 4.5).toFloat(), (dist + 5).toFloat())
         return Mat4.vezes(p, Mat4.olhar(camera, alvo))
     }
 

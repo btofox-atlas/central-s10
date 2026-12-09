@@ -12,7 +12,7 @@ class S10GlTest {
     @Test fun le_o_modelo() {
         assertEquals(24, modelo.nos.size)
         val tri = modelo.nos.sumOf { it.vertices } / 3
-        assertTrue("triângulos $tri", tri in 10_000..20_000)
+        assertTrue("triângulos $tri", tri in 30_000..45_000)
         assertTrue(modelo.imagem!!.size > 100_000)
         for (n in Cena3d.PORTAS + Cena3d.RODAS + listOf("carroceria", "farol_esq", "freio_3")) assertTrue(n, modelo.nos.any { it.nome == n })
         // farol esquerdo fica do lado do motorista (+x) e na frente (+z)
@@ -29,12 +29,12 @@ class S10GlTest {
             val d = no.dados
             for (t in 0 until no.vertices / 3) {
                 s.append("T ")
-                var u = 0f; var v = 0f; var zs = 0f
+                var u = 0f; var v = 0f; var zs = 0f; val uvs = StringBuilder()
                 for (k in 0..2) {
                     val o = (t * 3 + k) * 8
                     val p = Mat4.ponto(m, d[o], d[o + 1], d[o + 2])
                     s.append((p[0] / p[3] + 1) / 2 * w).append(',').append((1 - p[1] / p[3]) / 2 * h).append(' ')
-                    zs += p[3]; u += d[o + 6]; v += d[o + 7]
+                    zs += p[3]; u += d[o + 6]; v += d[o + 7]; uvs.append(d[o + 6]).append(',').append(d[o + 7]).append(',').append(p[3]).append(';')
                 }
                 val o = t * 3 * 8
                 // normal no mundo (só rotação)
@@ -42,7 +42,7 @@ class S10GlTest {
                 val ny = mo[1] * d[o + 3] + mo[5] * d[o + 4] + mo[9] * d[o + 5]
                 val nz = mo[2] * d[o + 3] + mo[6] * d[o + 4] + mo[10] * d[o + 5]
                 s.append(zs / 3).append(' ').append(u / 3).append(',').append(v / 3).append(' ')
-                    .append(nx).append(',').append(ny).append(',').append(nz).append(' ').append(acesa).append(' ').append(no.nome).append('\n')
+                    .append(nx).append(',').append(ny).append(',').append(nz).append(' ').append(acesa).append(' ').append(no.nome).append(' ').append(uvs).append('\n')
             }
         }
         for (no in c.modelo.nos) {
