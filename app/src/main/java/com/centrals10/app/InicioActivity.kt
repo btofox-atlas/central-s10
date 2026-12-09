@@ -554,7 +554,7 @@ class InicioActivity : Activity() {
                 bateria = bateriaRuim, temperatura = quente, injecao = Obd.luzInjecao == true,
                 combustivel = comb != null && comb < 15)
         }
-        val carro = if (s10) null else if (lanterna == true) "💡 Lanterna acesa" else null
+        val carro = if (s10) pneusTexto(agora) else if (lanterna == true) "💡 Lanterna acesa" else null
         tCarro.visibility = if (carro == null) View.GONE else View.VISIBLE
         tCarro.text = carro ?: ""
         tCarro.setTextColor(if (Carroceria.estado.portaAberta() != null) Color.rgb(255, 190, 60) else textoApagado)
@@ -578,6 +578,16 @@ class InicioActivity : Activity() {
         tMotor.text = if (t == null) "-- °C" else "%.0f °C".format(t)
         tMotor.setTextColor(if (quente) Color.rgb(255, 90, 80) else textoClaro)
         tRpm.text = if (r == null) "--" else "%.0f".format(r)
+    }
+
+    /** Pneus em PSI (rede da carroceria, 103D4040; os sensores só transmitem andando). DD sem sinal no painel = "--". */
+    private fun pneusTexto(agora: Long): String? {
+        val e = Carroceria.estado
+        val p = e.pneus ?: return null
+        if (agora - e.pneusHora > 12 * 3600_000L) return null
+        fun psi(kpa: Int) = "%.0f".format(kpa / 6.895)
+        // Ordem conferida com o painel em 09/12/2026: b2 = DE, b3 = TE, b5 = TD. O DD está sem sinal no painel.
+        return "Pneus (psi)  DE ${psi(p[0])} · DD -- · TE ${psi(p[1])} · TD ${psi(p[3])}"
     }
 
     private fun rumo(graus: Float): String {
