@@ -38,6 +38,19 @@ class EscutaActivity : Activity() {
     private lateinit var bParar: Button
     private var passo = -1
     private var livre = false
+
+    // Gravação andando: marca a velocidade do GPS a cada segundo (para achar velocidade/rotação na rede)
+    private val gps = object : android.location.LocationListener {
+        override fun onLocationChanged(l: android.location.Location) {
+            if (livre && Obd.escutando)
+                Obd.marcar("gps vel=%.1f rumo=%.0f".format(java.util.Locale.US, if (l.hasSpeed()) l.speed * 3.6f else -1f, l.bearing))
+        }
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
+        override fun onProviderEnabled(p: String) {}
+        override fun onProviderDisabled(p: String) {}
+    }
+    private fun lm() = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
     private lateinit var bLivre: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,6 +95,7 @@ class EscutaActivity : Activity() {
 
     override fun onDestroy() {
         h.removeCallbacksAndMessages(null)
+        try { lm().removeUpdates(gps) } catch (_: Exception) {}
         if (Obd.escutando) Obd.pararEscuta()
         super.onDestroy()
     }
@@ -123,11 +137,14 @@ class EscutaActivity : Activity() {
         livre = true
         Obd.iniciarEscuta(p) { msg ->
             livre = false
+            try { lm().removeUpdates(gps) } catch (_: Exception) {}
             tPasso.text = "⏹ $msg"
             tVivo.text = "O arquivo fica no rádio (pasta obd). O Claude consegue baixar pelo PC."
         }
         Obd.marcar("gravação livre (andando)")
-        tPasso.text = "🔴 Gravando…\nDirija uns 10 minutos (passe de 40 km/h). Ao chegar, toque em ⏹ Parar."
+        try { lm().requestLocationUpdates(android.location.LocationManager.GPS_PROVIDER, 1000L, 0f, gps, Looper.getMainLooper()) }
+        catch (e: SecurityException) { Obd.marcar("sem permissão de GPS") } catch (_: Exception) {}
+        tPasso.text = "🔴 Gravando…\nDirija uns 10 minutos: arranque, troque as marchas, passe de 60 km/h e pare algumas vezes.\nDeixe esta tela aberta. Ao chegar em casa, toque em ⏹ Parar."
     }
 
     private fun comecar() {
