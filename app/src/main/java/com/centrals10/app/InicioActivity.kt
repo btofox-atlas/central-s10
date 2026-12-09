@@ -260,22 +260,31 @@ class InicioActivity : Activity() {
                 if (raio > 0) (v.background as GradientDrawable).gradientRadius = raio
             }
         }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        // Foto ou S10 em 3D (segure o dedo em cima para trocar)
+        // S10: camadas do ComfyUI, 3D ou foto (segure o dedo em cima para trocar)
         val imagem = ImageView(this).apply {
             setImageResource(R.drawable.s10); scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
         }
         val s10 = S10View(this)
-        fun mostrar3d(sim: Boolean) {
-            s10.visibility = if (sim) View.VISIBLE else View.GONE
-            imagem.visibility = if (sim) View.GONE else View.VISIBLE
+        val camadas = S10CamadasView(this)
+        fun mostrarModo(modo: String) {
+            camadas.visibility = if (modo == "camadas") View.VISIBLE else View.GONE
+            s10.visibility = if (modo == "3d") View.VISIBLE else View.GONE
+            imagem.visibility = if (modo == "foto") View.VISIBLE else View.GONE
         }
-        s10.aoSegurar = { Prefs.setS10Em3d(this, false); mostrar3d(false) }
-        imagem.setOnLongClickListener { Prefs.setS10Em3d(this, true); mostrar3d(true); true }
-        mostrar3d(Prefs.s10Em3d(this))
-        mostrar3dAgora = { mostrar3d(Prefs.s10Em3d(this)) }
+        fun proximoModo() {
+            val modo = when (Prefs.s10Modo(this)) { "camadas" -> "3d"; "3d" -> "foto"; else -> "camadas" }
+            Prefs.setS10Modo(this, modo); mostrarModo(modo)
+            Toast.makeText(this, when (modo) { "camadas" -> "S10: imagem nova"; "3d" -> "S10: 3D"; else -> "S10: foto" }, Toast.LENGTH_SHORT).show()
+        }
+        camadas.aoSegurar = { proximoModo() }
+        s10.aoSegurar = { proximoModo() }
+        imagem.setOnLongClickListener { proximoModo(); true }
+        mostrarModo(Prefs.s10Modo(this))
+        mostrar3dAgora = { mostrarModo(Prefs.s10Modo(this)) }
         foto.addView(imagem, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(px(10f), px(6f), px(10f), px(6f)) })
         foto.addView(s10, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        foto.addView(camadas, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         col.addView(foto, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         // --- Cards do carro ---
