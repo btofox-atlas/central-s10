@@ -125,9 +125,18 @@ object Estilo {
     fun status(c: Context, rotulo: String, valor: String, cor: Int) = LinearLayout(c).apply {
         orientation = LinearLayout.VERTICAL
         addView(texto(c, rotulo, T_LEGENDA, TEXTO2))
-        addView(texto(c, "● ", T_CORPO, cor).apply { append(android.text.SpannableString(valor).apply {
-            setSpan(android.text.style.ForegroundColorSpan(TEXTO), 0, valor.length, 0) }) })
+        addView(texto(c, "● ", T_CORPO, cor).apply {
+            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            append(android.text.SpannableString(valor).apply {
+                setSpan(android.text.style.ForegroundColorSpan(TEXTO), 0, valor.length, 0) }) })
     }
+
+    /** Texto de retorno (enviando, enviado, erro): fica escondido enquanto estiver vazio. */
+    fun retorno(c: Context) = object : TextView(c) {
+        override fun setText(t: CharSequence?, type: BufferType?) {
+            super.setText(t, type); visibility = if (t.isNullOrEmpty()) View.GONE else View.VISIBLE
+        }
+    }.apply { textSize = T_LEGENDA; setTextColor(TEXTO2); tag = "retorno"; visibility = View.GONE; setPadding(0, dp(c, 4f), 0, dp(c, 8f)) }
 
     fun divisor(c: Context) = View(c).apply { setBackgroundColor(BORDA) }
     fun lpDivisor(c: Context) = LinearLayout.LayoutParams(MATCH_PARENT, dp(c, 1f).coerceAtLeast(1))

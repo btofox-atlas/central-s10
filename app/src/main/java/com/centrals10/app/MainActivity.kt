@@ -314,7 +314,7 @@ class MainActivity : Activity() {
         fun lp() = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         val stRadio = FrameLayoutBox()
         st.addView(stRadio, lp())
-        stRadio.mostrar(Estilo.status(this, "Rádio", "Procurando…", Estilo.TEXTO2))
+        stRadio.mostrar(Estilo.status(this, "Rádio", "Buscando", Estilo.TEXTO2))
         val gps = GpsCelularService.ativo
         st.addView(Estilo.status(this, "GPS", if (gps) "Enviando" else if (Prefs.btCarroNome(this) != null) "No carro" else "Configurar",
             if (gps) Estilo.VERDE else if (Prefs.btCarroNome(this) != null) Estilo.TEXTO2 else Estilo.AMBAR), lp())
@@ -327,7 +327,7 @@ class MainActivity : Activity() {
             "ok:" + r.optString("versao")
         }) { res ->
             stRadio.mostrar(if (res.startsWith("ok:")) Estilo.status(this, "Rádio", "Conectado", Estilo.VERDE)
-                else Estilo.status(this, "Rádio", "Fora da rede", Estilo.VERMELHO))
+                else Estilo.status(this, "Rádio", "Desligado", Estilo.TEXTO2))
         }
 
         // --- Para onde? (ação principal) ---
@@ -340,7 +340,7 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
         }
         c.addView(campo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = E(10f) })
-        val status = Estilo.texto(this, "", Estilo.T_LEGENDA, Estilo.TEXTO2)
+        val status = Estilo.retorno(this)
         fun enviar(d: Destino) {
             status.text = "Enviando…"; status.setTextColor(Estilo.TEXTO2)
             emSegundoPlano({
@@ -415,13 +415,13 @@ class MainActivity : Activity() {
         fun grupo(titulo: String, vararg vs: View) {
             raiz.addView(Estilo.texto(this, titulo, Estilo.T_LEGENDA, Estilo.TEXTO2, true).apply { setPadding(E(4f), E(8f), 0, E(6f)) })
             val c = Estilo.cartao(this)
-            vs.forEachIndexed { i, v -> if (i > 0) c.addView(Estilo.divisor(this), Estilo.lpDivisor(this)); c.addView(v) }
+            vs.forEachIndexed { i, v -> if (i > 0 && v.tag != "retorno") c.addView(Estilo.divisor(this), Estilo.lpDivisor(this)); c.addView(v) }
             add(c)
         }
 
         // Avisos
         val apps = Prefs.appsAvisos(this)
-        val stAviso = Estilo.texto(this, "", Estilo.T_LEGENDA, Estilo.TEXTO2)
+        val stAviso = Estilo.retorno(this)
         grupo("AVISOS NO RÁDIO",
             Estilo.chave(this, "Mandar avisos para o rádio", "Mensagens aparecem na tela do rádio; link de mapa vira \"Ir para lá\"",
                 Prefs.avisosLigados(this)) { Prefs.setAvisosLigados(this, it) },
@@ -452,7 +452,7 @@ class MainActivity : Activity() {
 
         // Rádio
         val ipSalvo = Prefs.ipRadio(this)
-        val info = Estilo.texto(this, if (ipSalvo != null) "Último rádio encontrado: $ipSalvo" else "Rádio ainda não encontrado", Estilo.T_LEGENDA, Estilo.TEXTO2)
+        val info = Estilo.retorno(this).apply { text = if (ipSalvo != null) "Último rádio encontrado: $ipSalvo" else "Rádio ainda não encontrado" }
         val campoIp = EditText(this).apply {
             hint = "IP do rádio (só se não achar sozinho)"; setText(ipSalvo ?: "")
             setTextColor(Estilo.TEXTO); setHintTextColor(Estilo.TEXTO2); textSize = Estilo.T_CORPO
@@ -483,7 +483,7 @@ class MainActivity : Activity() {
         if (faltam.isNotEmpty()) grupo("FALTA CONFIGURAR", *faltam.map { (n, a) -> Estilo.linha(this, n, null, "›", Estilo.AMBAR, a) }.toTypedArray())
 
         // App
-        val stApp = Estilo.texto(this, "Versão ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Estilo.T_LEGENDA, Estilo.TEXTO2)
+        val stApp = Estilo.retorno(this).apply { text = "Versão ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})" }
         val v = versaoNova
         grupo("APP",
             *listOfNotNull(
