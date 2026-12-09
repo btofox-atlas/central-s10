@@ -122,7 +122,7 @@ class RadioService : Service() {
                     }
                     else -> resposta.put("ok", false).put("erro", "tipo desconhecido")
                 }
-                resposta.put("versao", BuildConfig.VERSION_NAME)
+                resposta.put("versao", BuildConfig.VERSION_NAME).put("carro", Prefs.carro(this))
             } catch (e: Exception) {
                 resposta.put("ok", false).put("erro", e.toString())
             }
@@ -178,7 +178,7 @@ class RadioService : Service() {
         )
         return construtor(this)
             .setSmallIcon(android.R.drawable.ic_dialog_map)
-            .setContentTitle("Central S10 ligada")
+            .setContentTitle("Central ${Prefs.nomeCarro(this)} ligada")
             .setContentText("Esperando destinos do celular")
             .setContentIntent(abrir)
             .setOngoing(true)

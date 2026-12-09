@@ -157,7 +157,7 @@ class GpsCelularService : Service(), LocationListener {
             .setOnlyAlertOnce(true)
         if (m == null) {
             return b.setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                .setContentTitle("Central S10 no carro")
+                .setContentTitle("Central ${Prefs.nomeCarro(this)} no carro")
                 .setContentText("Mandando o GPS para o rádio")
                 .build()
         }
@@ -166,7 +166,7 @@ class GpsCelularService : Service(), LocationListener {
             PendingIntent.getBroadcast(this, cod, Intent(this, MidiaReceiver::class.java).setAction(acao),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build()
         val tocando = m.optBoolean("tocando")
-        val titulo = m.optString("titulo").ifBlank { "Rádio da S10" }
+        val titulo = m.optString("titulo").ifBlank { "Rádio da ${Prefs.nomeCarro(this)}" }
         val sub = listOf(m.optString("artista"), nav).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Toque ▶ para tocar" }
         return b.setContentTitle(titulo)
             .setContentText(sub)

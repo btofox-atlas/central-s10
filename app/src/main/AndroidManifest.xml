@@ -52,18 +52,36 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTask">
+            android:launchMode="singleTask" />
+        <!-- Ícone na lista de apps: o nome segue o carro (só um dos dois fica ligado, ver Prefs.ajustarIcone). -->
+        <activity-alias
+            android:name=".LancadorS10"
+            android:targetActivity=".MainActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:label="Central S10">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".LancadorTr4"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Central TR4">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Tela inicial do rádio. A opção "tela inicial" (InicioHome) só é ligada no modo rádio. -->
         <activity
             android:name=".InicioActivity"
             android:exported="true"
-            android:label="Central S10 Início"
+            android:label="Central Início"
             android:launchMode="singleTask"
             android:stateNotNeeded="true"
             android:excludeFromRecents="true"
@@ -74,7 +92,7 @@
             android:targetActivity=".InicioActivity"
             android:enabled="false"
             android:exported="true"
-            android:label="Central S10 Início">
+            android:label="Central Início">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
@@ -86,7 +104,7 @@
         <activity
             android:name=".ShareActivity"
             android:exported="true"
-            android:label="Enviar p/ S10"
+            android:label="Enviar p/ o carro"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>

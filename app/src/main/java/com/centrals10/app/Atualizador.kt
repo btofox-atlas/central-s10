@@ -121,7 +121,7 @@ object Atualizador {
         )
         val n = RadioService.construtor(c)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("Central S10: atualização disponível")
+            .setContentTitle("Central ${Prefs.nomeCarro(c)}: atualização disponível")
             .setContentText("Toque para atualizar para ${v.nome}")
             .setContentIntent(toque)
             .setAutoCancel(true)

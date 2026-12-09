@@ -998,6 +998,7 @@ class InicioActivity : Activity() {
     companion object {
         /** Liga a opção "tela inicial" só no rádio (no celular ela fica desligada). */
         fun ajustarLauncher(c: Context) {
+            Prefs.ajustarIcone(c)
             val ligar = Prefs.modo(c) == Prefs.MODO_RADIO
             val estado = if (ligar) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
             val comp = ComponentName(c, "com.centrals10.app.InicioHome")

@@ -24,7 +24,17 @@ object Rede {
     class SemRadio(msg: String) : Exception(msg)
 
     /** Envia e devolve a resposta do rádio. Tenta o IP guardado, depois procura na rede. */
-    fun enviar(c: Context, msg: JSONObject): JSONObject {
+    @Volatile private var carroDoRadio: String? = null
+
+    fun enviar(c: Context, msg: JSONObject): JSONObject = enviarSo(c, msg).also { lembrarCarro(c) }
+
+    /** O celular passa a usar o nome do carro do rádio (S10 / TR4) nos textos. */
+    private fun lembrarCarro(c: Context) {
+        val carro = carroDoRadio ?: return
+        if (Prefs.modo(c) == Prefs.MODO_CELULAR && carro != Prefs.carro(c)) Prefs.setCarro(c, carro)
+    }
+
+    private fun enviarSo(c: Context, msg: JSONObject): JSONObject {
         Prefs.ipRadio(c)?.let { ip ->
             try { return mandar(ip, msg) } catch (_: Exception) { }
         }
@@ -43,7 +53,7 @@ object Rede {
             saida.write(msg.toString()); saida.write("\n"); saida.flush()
             val linha = s.getInputStream().bufferedReader(Charsets.UTF_8).readLine()
                 ?: throw SemRadio("O rádio não respondeu.")
-            return JSONObject(linha)
+            return JSONObject(linha).also { r -> carroDoRadio = r.optString("carro").ifBlank { null } ?: carroDoRadio }
         }
     }
 

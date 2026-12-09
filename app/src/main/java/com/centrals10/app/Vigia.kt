@@ -152,7 +152,7 @@ object Vigia {
         }
         salvar(c)
         if (alerta) principal.post {
-            AvisoTela.mostrar(c, JSONObject().put("appNome", "⚠️ Vigia S10").put("titulo", "Atenção").put("texto", texto).put("falar", falar))
+            AvisoTela.mostrar(c, JSONObject().put("appNome", "⚠️ Vigia ${Prefs.nomeCarro(c)}").put("titulo", "Atenção").put("texto", texto).put("falar", falar))
         }
     }
 

@@ -22,7 +22,7 @@ class ShareActivity : Activity() {
         }
         if (texto.isNullOrBlank()) { finish(); return }
 
-        Toast.makeText(this, "Enviando para a S10…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Enviando para a ${Prefs.nomeCarro(this)}…", Toast.LENGTH_SHORT).show()
         val app = applicationContext
         Thread {
             val resultado = try {
@@ -32,7 +32,7 @@ class ShareActivity : Activity() {
                     "Abrindo: ${d.descricao()}"
                 } else {
                     val r = Rede.enviar(app, d.paraJson())
-                    if (r.optBoolean("ok")) "Enviado para a S10 ✓\n${d.descricao()}"
+                    if (r.optBoolean("ok")) "Enviado para a ${Prefs.nomeCarro(app)} ✓\n${d.descricao()}"
                     else "O rádio recusou: ${r.optString("erro")}"
                 }
             } catch (e: Rede.SemRadio) {

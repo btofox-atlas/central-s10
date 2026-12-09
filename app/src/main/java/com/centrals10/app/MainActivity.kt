@@ -110,7 +110,7 @@ class MainActivity : Activity() {
 
     // ---------- Primeira vez ----------
     private fun telaEscolha() {
-        titulo("Central S10")
+        titulo("Central")
         texto("Em qual aparelho este app está instalado?")
         botao("📱  Este é o CELULAR") { Prefs.setModo(this, Prefs.MODO_CELULAR); montar() }
         botao("🚗  Este é o RÁDIO (multimídia do carro)") { Prefs.setModo(this, Prefs.MODO_RADIO); montar() }
@@ -118,7 +118,7 @@ class MainActivity : Activity() {
 
     // ---------- Rádio ----------
     private fun telaRadio() {
-        titulo("Central S10 · Rádio")
+        titulo("Central ${Prefs.nomeCarro(this)} · Rádio")
         val ip = Rede.meuIp()
         texto(if (ip != null) "✅ Esperando destinos do celular\nIP deste rádio: $ip" else "⚠️ Sem Wi-Fi: conecte o rádio na internet")
         val s10 = Prefs.ehS10(this)
@@ -132,12 +132,12 @@ class MainActivity : Activity() {
               else "Outro carro: só os dados do motor pelo OBD (ELM327 Bluetooth). Sem portas, luzes e turbo.")
 
         secao("Tela inicial")
-        botao("🏠  Abrir a tela inicial da S10") { startActivity(Intent(this, InicioActivity::class.java)) }
+        botao("🏠  Abrir a tela inicial da ${Prefs.nomeCarro(this)}") { startActivity(Intent(this, InicioActivity::class.java)) }
         botao("Usar como tela inicial do rádio") {
             try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
             catch (_: Exception) { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)) }
         }
-        texto("Na lista, escolha \"Central S10 Início\" e \"Sempre\". O botão Início do rádio passa a abrir ela. " +
+        texto("Na lista, escolha \"Central Início\" e \"Sempre\". O botão Início do rádio passa a abrir ela. " +
             "Para voltar à tela de fábrica, é só escolher a outra nessa mesma lista.")
         val musica = AvisosService.permitido(this)
         botao((if (musica) "✓ " else "") + "Deixar a tela inicial controlar a música") {
@@ -310,7 +310,7 @@ class MainActivity : Activity() {
     }
 
     private fun inicioCelular() {
-        raiz.addView(Estilo.texto(this, "Central S10", Estilo.T_TITULO, Estilo.TEXTO, true).apply { setPadding(0, 0, 0, E(12f)) })
+        raiz.addView(Estilo.texto(this, "Central ${Prefs.nomeCarro(this)}", Estilo.T_TITULO, Estilo.TEXTO, true).apply { setPadding(0, 0, 0, E(12f)) })
 
         versaoNova?.let { v ->
             add(Estilo.cartao(this, borda = Estilo.VERDE).apply {
@@ -359,7 +359,7 @@ class MainActivity : Activity() {
             }) { status.text = it; status.setTextColor(if (it.startsWith("✓")) Estilo.VERDE else Estilo.VERMELHO)
                 if (it.startsWith("✓")) campo.setText("") }
         }
-        c.addView(Estilo.botaoPrincipal(this, "Enviar para a S10") {
+        c.addView(Estilo.botaoPrincipal(this, "Enviar para a ${Prefs.nomeCarro(this)}") {
             val t = campo.text.toString()
             if (t.isBlank()) { status.text = "Digite um endereço ou cole um link."; status.setTextColor(Estilo.AMBAR); return@botaoPrincipal }
             enviar(Interpretador.interpretar(t))
@@ -373,7 +373,7 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = E(8f) }) }
             c.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(fila) })
         }
-        c.addView(Estilo.texto(this, "Ou, em qualquer app: Compartilhar › Enviar p/ S10", Estilo.T_LEGENDA, Estilo.TEXTO2).apply { setPadding(0, E(10f), 0, 0) })
+        c.addView(Estilo.texto(this, "Ou, em qualquer app: Compartilhar › Enviar p/ o carro", Estilo.T_LEGENDA, Estilo.TEXTO2).apply { setPadding(0, E(10f), 0, 0) })
         add(c)
 
         // --- Música do rádio ---
@@ -595,7 +595,7 @@ class MainActivity : Activity() {
         val lista = bt?.bondedDevices?.toList()?.sortedBy { it.name ?: "" } ?: emptyList()
         if (lista.isEmpty()) { texto("Nenhum aparelho Bluetooth pareado."); return }
         AlertDialog.Builder(this)
-            .setTitle("Qual é o Bluetooth do rádio da S10?")
+            .setTitle("Qual é o Bluetooth do rádio da ${Prefs.nomeCarro(this)}?")
             .setItems(lista.map { it.name ?: it.address }.toTypedArray()) { _, i ->
                 Prefs.setBtCarro(this, lista[i].address, lista[i].name ?: lista[i].address)
                 montar()

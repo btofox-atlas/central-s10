@@ -68,8 +68,23 @@ object Prefs {
     const val CARRO_TR4 = "tr4"
     /** Rádio: S10 (portas/luzes pela rede da carroceria, vLinker BLE) ou TR4 (só motor, ELM327 Bluetooth clássico, tela deitada). */
     fun carro(c: Context): String = sp(c).getString("carro", CARRO_S10) ?: CARRO_S10
-    fun setCarro(c: Context, v: String) = sp(c).edit().putString("carro", v).apply()
+    fun setCarro(c: Context, v: String) { sp(c).edit().putString("carro", v).apply(); ajustarIcone(c) }
+
+    /** Liga o ícone "Central S10" ou "Central TR4" na lista de apps, conforme o carro. */
+    fun ajustarIcone(c: Context) {
+        val pm = c.packageManager
+        val tr4 = !ehS10(c)
+        for ((nome, ligar) in listOf("LancadorS10" to !tr4, "LancadorTr4" to tr4)) {
+            val comp = android.content.ComponentName(c, "com.centrals10.app.$nome")
+            val estado = if (ligar) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                         else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            try { if (pm.getComponentEnabledSetting(comp) != estado) pm.setComponentEnabledSetting(comp, estado, android.content.pm.PackageManager.DONT_KILL_APP) }
+            catch (_: Exception) {}
+        }
+    }
     fun ehS10(c: Context) = carro(c) == CARRO_S10
+    /** Nome curto do carro para os textos ("S10" / "TR4"). No celular vem do rádio (resposta do ping). */
+    fun nomeCarro(c: Context) = if (ehS10(c)) "S10" else "TR4"
     /** ELM327 "mini" e parecidos usam o Bluetooth clássico (pareado nos ajustes do Android); o vLinker usa o BLE. */
     fun obdClassico(c: Context) = !ehS10(c)
 
