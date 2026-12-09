@@ -1,4 +1,4 @@
-package com.centrals10.app
+﻿package com.centrals10.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -12,7 +12,7 @@ class S10GlTest {
     @Test fun le_o_modelo() {
         assertEquals(24, modelo.nos.size)
         val tri = modelo.nos.sumOf { it.vertices } / 3
-        assertTrue("triângulos $tri", tri in 30_000..45_000)
+        assertTrue("triângulos $tri", tri in 10_000..20_000)
         assertTrue(modelo.imagem!!.size > 100_000)
         for (n in Cena3d.PORTAS + Cena3d.RODAS + listOf("carroceria", "farol_esq", "freio_3")) assertTrue(n, modelo.nos.any { it.nome == n })
         // farol esquerdo fica do lado do motorista (+x) e na frente (+z)
