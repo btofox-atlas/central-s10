@@ -88,6 +88,7 @@ class InicioActivity : Activity() {
     private lateinit var listaMsgs: LinearLayout
     private lateinit var tMsgs: TextView
     private var mostrar3dAgora: (() -> Unit)? = null
+    private var s10Gl: S10GlView? = null
 
     private var ultimaPos: Location? = null
 
@@ -150,6 +151,7 @@ class InicioActivity : Activity() {
         Mensagens.ouvir(ouvMsgs)
         AvisoTela.faixa = { msg, m -> if (modoWaze) { mostrarFaixa(msg, m); true } else false }
         checarWaze(true); atualizarMsgs()
+        s10Gl?.onResume()
     }
 
     override fun onPause() {
@@ -158,6 +160,7 @@ class InicioActivity : Activity() {
         desligarMusica()
         Mensagens.pararDeOuvir(ouvMsgs)
         AvisoTela.faixa = null
+        s10Gl?.onPause()
         super.onPause()
     }
 
@@ -267,17 +270,21 @@ class InicioActivity : Activity() {
         }
         val s10 = S10View(this)
         val camadas = S10CamadasView(this)
+        val gl = S10GlView(this); s10Gl = gl
         fun mostrarModo(modo: String) {
             camadas.visibility = if (modo == "camadas") View.VISIBLE else View.GONE
+            gl.visibility = if (modo == "gl") View.VISIBLE else View.GONE
             s10.visibility = if (modo == "3d") View.VISIBLE else View.GONE
             imagem.visibility = if (modo == "foto") View.VISIBLE else View.GONE
         }
         fun proximoModo() {
-            val modo = when (Prefs.s10Modo(this)) { "camadas" -> "3d"; "3d" -> "foto"; else -> "camadas" }
+            val modo = when (Prefs.s10Modo(this)) { "camadas" -> "gl"; "gl" -> "3d"; "3d" -> "foto"; else -> "camadas" }
             Prefs.setS10Modo(this, modo); mostrarModo(modo)
-            Toast.makeText(this, when (modo) { "camadas" -> "S10: imagem nova"; "3d" -> "S10: 3D"; else -> "S10: foto" }, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, when (modo) { "camadas" -> "S10: imagem"; "gl" -> "S10: 3D novo"; "3d" -> "S10: 3D simples"; else -> "S10: foto" }, Toast.LENGTH_SHORT).show()
         }
         camadas.aoSegurar = { proximoModo() }
+        gl.aoSegurar = { proximoModo() }
+        if (!Prefs.s10GlApresentado(this)) { Prefs.setS10GlApresentado(this); Prefs.setS10Modo(this, "gl") }
         s10.aoSegurar = { proximoModo() }
         imagem.setOnLongClickListener { proximoModo(); true }
         mostrarModo(Prefs.s10Modo(this))
@@ -285,6 +292,7 @@ class InicioActivity : Activity() {
         foto.addView(imagem, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(px(10f), px(6f), px(10f), px(6f)) })
         foto.addView(s10, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         foto.addView(camadas, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        foto.addView(gl, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         col.addView(foto, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         // --- Cards do carro ---

@@ -471,11 +471,11 @@ object Obd {
             // Carro parado com os avisos ligados: fica quase sempre na carroceria (portas, travas) e no motor
             // só lê rotação, velocidade e tensão; o resto (temperatura, turbo...) a cada 20 s.
             val rapido = carroceriaAtiva() && (valores["vel"] ?: 0.0) < 5
-            val completa = !rapido || System.currentTimeMillis() - ultimaCompleta > 60_000
+            val completa = !rapido || System.currentTimeMillis() - ultimaCompleta > 30_000
             if (completa) ultimaCompleta = System.currentTimeMillis()
             if (!rapido && volta % 2 == 0) lerPressao()
             val parado = (rpm ?: 0.0) < 400
-            if (parado || volta % 5 == 0) {
+            if (parado || rapido || volta % 5 == 0) {
                 // Motor parado: lê a tensão toda volta, para pegar a queda na hora da partida.
                 val vAnt = valores["v"]
                 val v = lerTensao()
@@ -528,8 +528,10 @@ object Obd {
         val proto = Prefs.swcanProto(app)
         val vel = valores["vel"] ?: 0.0
         // (intervalo no motor, tempo na carroceria)
-        val (cada, dur) = if (vel < 5) 0L to 20_000L  // parado: quase sempre na carroceria
-                          else 10_000L to 1500L       // andando: mais motor (vigia, turbo)
+        val ligado = (rpm ?: 0.0) > 400
+        val (cada, dur) = if (vel < 5 && !ligado) 0L to 20_000L  // desligado: quase sempre na carroceria
+                          else if (vel < 5) 0L to 7000L          // ligado parado: motor atualiza a cada ~8 s
+                          else 10_000L to 1500L                  // andando: mais motor (vigia, turbo)
         if (System.currentTimeMillis() - espiadaFim < cada) return
         try {
             pararPedido = false

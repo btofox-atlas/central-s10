@@ -70,9 +70,12 @@ object Prefs {
     /** Rádio: protocolo STN da rede da carroceria (SW-CAN), achado pelo modo escuta. */
     fun swcanProto(c: Context): String = sp(c).getString("swcan_proto", "") ?: ""
     fun setSwcanProto(c: Context, v: String) = sp(c).edit().putString("swcan_proto", v).apply()
-    /** Rádio: como mostrar a S10 na tela inicial: "camadas" (imagens do ComfyUI), "3d" ou "foto". */
+    /** Rádio: como mostrar a S10 na tela inicial: "camadas" (imagens do ComfyUI), "gl" (3D do ComfyUI), "3d" (3D simples) ou "foto". */
     fun s10Modo(c: Context): String = sp(c).getString("s10_modo", "camadas") ?: "camadas"
     fun setS10Modo(c: Context, v: String) = sp(c).edit().putString("s10_modo", v).apply()
+    /** Primeira vez com o 3D novo (ComfyUI): mostra ele uma vez para testar. */
+    fun s10GlApresentado(c: Context): Boolean = sp(c).getBoolean("s10_gl_visto", false)
+    fun setS10GlApresentado(c: Context) = sp(c).edit().putBoolean("s10_gl_visto", true).apply()
     /** Rádio: id do widget do PPA ON no painel dos portões (0 = ainda não escolhido). */
     fun portaoWidget(c: Context): Int = sp(c).getInt("portao_widget", 0)
     fun setPortaoWidget(c: Context, v: Int) = sp(c).edit().putInt("portao_widget", v).apply()
