@@ -75,4 +75,13 @@ class ObdElmTest {
         assertEquals("baixa", Vigia.avaliarRepouso(11.8))
         assertEquals("boa", Vigia.avaliarRepouso(12.6))
     }
+
+    // TR4 2010 (K-line, cabeçalho desligado com ATH0): "41 0C 1A F8" e códigos em blocos de 7 bytes
+    @Test fun kLineSemCabecalho() {
+        val m = ObdElm.mensagens("41 0C 1A F8 $cr$cr")
+        assertEquals(1726.0, ObdElm.valorPid(0x0C, ObdElm.doMotor(m))!!, 0.01)
+        val c = ObdElm.doMotor(ObdElm.mensagens("43 01 33 00 00 00 00${cr}43 01 71 03 00 00 00$cr"))
+        assertEquals(listOf("P0133", "P0171", "P0300"), ObdElm.codigos(c, 3, can = false))
+        assertEquals(emptyList<String>(), ObdElm.codigos(ObdElm.doMotor(ObdElm.mensagens("43 00 00 00 00 00 00")), 3, can = false))
+    }
 }

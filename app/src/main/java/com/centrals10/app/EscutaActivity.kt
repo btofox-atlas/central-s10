@@ -76,7 +76,7 @@ class EscutaActivity : Activity() {
         raiz.addView(linha)
         tVivo = tv("", 16f, claro, false).apply { typeface = Typeface.MONOSPACE; setPadding(0, px(12), 0, 0) }
         raiz.addView(tVivo)
-        setContentView(ScrollView(this).apply { addView(raiz); setBackgroundColor(Color.rgb(8, 12, 20)) })
+        setContentView(Barras.afastar(ScrollView(this).apply { addView(raiz); setBackgroundColor(Color.rgb(8, 12, 20)) }))
         h.post(tique)
     }
 

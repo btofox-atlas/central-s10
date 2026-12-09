@@ -1,8 +1,10 @@
 ﻿# Publica uma versão nova da Central S10 no GitHub.
 # O celular e o rádio baixam sozinhos (o rádio olha a cada 6 h; o celular avisa depois de enviar um destino).
 #
-# Uso:  .\publicar.ps1 "o que mudou nesta versão"
-param([Parameter(Mandatory = $true)][string]$Novidades)
+# Uso:  .\publicar.ps1 "o que mudou nesta versão"            -> versão de TESTE (só os aparelhos com "versões de teste": a S10)
+#       .\publicar.ps1 "o que mudou nesta versão" -Estavel   -> versão ESTÁVEL (todos, inclusive a TR4)
+# Para liberar uma de teste para todos depois de testada:  .\promover.ps1 37
+param([Parameter(Mandatory = $true)][string]$Novidades, [switch]$Estavel)
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -34,7 +36,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Commit falhou.' }
 git tag "v$codigo"
 git push -q origin HEAD --tags
 if ($LASTEXITCODE -ne 0) { throw 'Push falhou.' }
-gh release create "v$codigo" $apk --title "Versão $nome" --notes $Novidades
+if ($Estavel) { gh release create "v$codigo" $apk --title "Versão $nome" --notes $Novidades --latest }
+else { gh release create "v$codigo" $apk --title "Versão $nome (teste)" --notes $Novidades --prerelease }
 if ($LASTEXITCODE -ne 0) { throw 'Não publicou no GitHub.' }
 
-Write-Host "Publicada a versão $nome (v$codigo)." -ForegroundColor Green
+Write-Host ("Publicada a versão $nome (v$codigo) " + $(if ($Estavel) { "ESTÁVEL." } else { "de TESTE." })) -ForegroundColor Green

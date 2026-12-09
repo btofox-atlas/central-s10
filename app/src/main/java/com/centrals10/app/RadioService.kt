@@ -39,7 +39,7 @@ class RadioService : Service() {
     override fun onCreate() {
         super.onCreate()
         criarCanal(this)
-        startForeground(1, notificacaoFixa())
+        comecarPrimeiroPlano()
         iniciarServidor()
         GpsRadio.iniciar(this)
         Midia.iniciar(this)
@@ -47,6 +47,19 @@ class RadioService : Service() {
         Obd.iniciar(this)
         ServidorPc.iniciar(this)
         principal.postDelayed(verificarAtualizacao, 60_000L)    // 1 min depois de ligar
+    }
+
+    /** Android 14+: o tipo "localização" só vale com a permissão já dada; senão o Android derruba o app. */
+    private fun comecarPrimeiroPlano() {
+        if (Build.VERSION.SDK_INT < 34) { startForeground(1, notificacaoFixa()); return }
+        val especial = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        val loc = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        try {
+            startForeground(1, notificacaoFixa(), if (loc) especial or android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else especial)
+        } catch (e: Exception) {
+            Log.w(TAG, "primeiro plano com localização falhou: $e")
+            startForeground(1, notificacaoFixa(), especial)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
@@ -177,7 +190,8 @@ class RadioService : Service() {
 
         fun iniciar(c: Context) {
             val i = Intent(c, RadioService::class.java)
-            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i)
+            try { if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i) }
+            catch (e: Exception) { Log.w(TAG, "não iniciou o serviço: $e") }
         }
 
         fun criarCanal(c: Context) {

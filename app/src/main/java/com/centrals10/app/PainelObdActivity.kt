@@ -84,7 +84,7 @@ class PainelObdActivity : Activity() {
 
         conteudo = FrameLayout(this)
         raiz.addView(conteudo, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        setContentView(raiz)
+        setContentView(Barras.afastar(raiz))
         mostrarPainel()
     }
 

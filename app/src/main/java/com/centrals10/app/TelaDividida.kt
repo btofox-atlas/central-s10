@@ -109,6 +109,8 @@ object TelaDividida {
         val i = (intentWaze ?: c.packageManager.getLaunchIntentForPackage(PKG_WAZE) ?: run {
             resultado = "⚠️ Waze não está instalado"; return false
         }).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Outro carro (tela deitada): Waze em tela cheia, normal.
+        if (!Prefs.ehS10(c)) return try { c.startActivity(i); true } catch (_: Exception) { false }
         val m = c.resources.displayMetrics
         val o = ActivityOptions.makeBasic()
         val modo: String

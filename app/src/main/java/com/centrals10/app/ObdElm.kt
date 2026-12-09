@@ -89,11 +89,13 @@ object ObdElm {
     }
 
     /**
-     * Códigos de uma resposta do modo 03/07/0A (CAN): [43, quantidade, b1, b2, …].
+     * Códigos de uma resposta do modo 03/07/0A.
+     * CAN: [43, quantidade, b1, b2, …]. K-line/J1850 (sem cabeçalho, linhas emendadas): blocos de 7 bytes [43, 3 códigos].
      */
-    fun codigos(r: ByteArray?, modo: Int): List<String> {
+    fun codigos(r: ByteArray?, modo: Int, can: Boolean = true): List<String> {
         if (r == null || r.isEmpty() || (r[0].toInt() and 0xFF) != 0x40 + modo) return emptyList()
-        val corpo = r.drop(2).map { it.toInt() and 0xFF }
+        val corpo = if (can) r.drop(2).map { it.toInt() and 0xFF }
+            else r.map { it.toInt() and 0xFF }.chunked(7).filter { it.first() == 0x40 + modo }.flatMap { it.drop(1) }
         val lista = ArrayList<String>()
         var i = 0
         while (i + 1 < corpo.size) {

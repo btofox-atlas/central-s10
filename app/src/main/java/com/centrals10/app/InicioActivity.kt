@@ -89,6 +89,9 @@ class InicioActivity : Activity() {
     private lateinit var tMsgs: TextView
     private var mostrar3dAgora: (() -> Unit)? = null
     private var s10Gl: S10GlView? = null
+    private lateinit var tituloRumo: TextView
+    private var s10 = true          // S10 (portas, luzes, 3D) ou outro carro (só motor, foto)
+    private var deitada = false     // tela deitada (1280x720): S10/carro à esquerda, cards e botões à direita
 
     private var ultimaPos: Location? = null
 
@@ -103,12 +106,29 @@ class InicioActivity : Activity() {
         super.onCreate(savedInstanceState)
         val m = resources.displayMetrics
         u = minOf(m.widthPixels / 768f, m.heightPixels / 1024f).coerceAtLeast(0.5f)
-        if (m.widthPixels > m.heightPixels) u = minOf(m.widthPixels / 1024f, m.heightPixels / 768f) * 0.85f
+        deitada = m.widthPixels > m.heightPixels
+        if (deitada) u = minOf(m.widthPixels / 1024f, m.heightPixels / 768f) * 0.85f
+        s10 = Prefs.ehS10(this)
         montar()
         if (Prefs.modo(this) == Prefs.MODO_RADIO) RadioService.iniciar(this)
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
-                Manifest.permission.ACCESS_BACKGROUND_LOCATION), 1)
+        pedirPermissoes()
+    }
+
+    /** Localização (GPS/clima), Bluetooth (adaptador OBD, Android 12+) e notificações (Android 13+). */
+    private fun pedirPermissoes() {
+        val faltam = ArrayList<String>()
+        fun falta(p: String) = checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED
+        if (falta(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            faltam += Manifest.permission.ACCESS_FINE_LOCATION; faltam += Manifest.permission.ACCESS_COARSE_LOCATION
+            // No Android 11+ a localização "o tempo todo" não pode ser pedida junto (o pedido inteiro seria ignorado).
+            if (android.os.Build.VERSION.SDK_INT < 30) faltam += Manifest.permission.ACCESS_BACKGROUND_LOCATION
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            if (falta(Manifest.permission.BLUETOOTH_CONNECT)) faltam += Manifest.permission.BLUETOOTH_CONNECT
+            if (falta(Manifest.permission.BLUETOOTH_SCAN)) faltam += Manifest.permission.BLUETOOTH_SCAN
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33 && falta("android.permission.POST_NOTIFICATIONS")) faltam += "android.permission.POST_NOTIFICATIONS"
+        if (faltam.isNotEmpty()) requestPermissions(faltam.toTypedArray(), 1)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -144,6 +164,7 @@ class InicioActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (Prefs.ehS10(this) != s10) { recreate(); return }   // trocaram o carro nos ajustes
         h.post(relogio)
         ligarGps()
         ligarMusica()
@@ -263,6 +284,13 @@ class InicioActivity : Activity() {
                 if (raio > 0) (v.background as GradientDrawable).gradientRadius = raio
             }
         }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        if (!s10) {
+            // Outro carro: só a foto (leve para centrais fracas; sem 3D)
+            foto.addView(ImageView(this).apply {
+                setImageResource(R.drawable.carro_tr4); scaleType = ImageView.ScaleType.FIT_CENTER
+            }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(px(10f), px(6f), px(10f), px(6f)) })
+            mostrar3dAgora = {}
+        } else {
         // S10: camadas do ComfyUI, 3D ou foto (segure o dedo em cima para trocar)
         val imagem = ImageView(this).apply {
             setImageResource(R.drawable.s10); scaleType = ImageView.ScaleType.FIT_CENTER
@@ -299,22 +327,25 @@ class InicioActivity : Activity() {
         foto.addView(s10, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         foto.addView(camadas, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         foto.addView(gl, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
         col.addView(foto, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         // --- Cards do carro ---
         val cards = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        var ultimoTitulo: TextView? = null
         fun card(titulo: String, valor: String): TextView {
             val c = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 background = caixa(); setPadding(px(8f), px(12f), px(8f), px(12f))
             }
             val v = txt(valor, 34f, textoClaro, true).apply { gravity = Gravity.CENTER }
-            c.addView(v); c.addView(txt(titulo, 19f, textoApagado).apply { gravity = Gravity.CENTER })
+            c.addView(v); c.addView(txt(titulo, 19f, textoApagado).apply { gravity = Gravity.CENTER; ultimoTitulo = this })
             cards.addView(c, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(5f), 0, px(5f), 0) })
             return v
         }
         tBateria = card("Bateria", "-- V"); tMotor = card("Motor", "-- °C"); tRpm = card("Rotação", "--")
-        tRumo = card("Turbo", "-- bar")
+        tRumo = if (s10) card("Turbo", "-- bar") else card("Carga do motor", "-- %")
+        tituloRumo = ultimoTitulo!!
         cards.setOnClickListener { startActivity(Intent(this, PainelObdActivity::class.java)) }
         for (i in 0 until cards.childCount) cards.getChildAt(i).setOnClickListener {
             startActivity(Intent(this, PainelObdActivity::class.java))
@@ -359,11 +390,11 @@ class InicioActivity : Activity() {
         }
         atalho("🧭", "Destino") { escolherDestino() }
         atalho("🗺", "Waze") { TelaDividida.abrirWaze(this) }
-        atalho("🏠", "Portões") { abrirPortoes() }
+        if (s10) atalho("🏠", "Portões") { abrirPortoes() }
         atalho("🎵", "Música") { abrirMusica() }
         atalho("📊", "Painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
         atalho("▦", "Apps") { abrirGaveta() }
-        atalho("🚗", "Central S10") { startActivity(Intent(this, MainActivity::class.java)) }.also { blocosNormais += it.parent as View }
+        atalho(if (s10) "🚗" else "⚙", if (s10) "Central S10" else "Ajustes") { startActivity(Intent(this, MainActivity::class.java)) }.also { blocosNormais += it.parent as View }
         tMsgs = atalho("💬", "Mensagens") { abrirMensagens() }
         col.addView(dock, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
         // Modo Waze: uma fileira só, botões baixos
@@ -442,7 +473,22 @@ class InicioActivity : Activity() {
         })
         raiz.addView(painelPortoes, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
-        setContentView(raiz)
+        if (deitada) {
+            // Tela deitada: à esquerda hora/velocidade e o carro; à direita cards, música e botões.
+            for (v in listOf(topo, foto, cards, player, dock)) col.removeView(v)
+            val linha = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val ladoEsq = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            ladoEsq.addView(topo)
+            ladoEsq.addView(foto, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            val ladoDir = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+            ladoDir.addView(cards, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            ladoDir.addView(player, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(14f) })
+            ladoDir.addView(dock, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10f) })
+            linha.addView(ladoEsq, LinearLayout.LayoutParams(0, MATCH_PARENT, 1.1f))
+            linha.addView(ladoDir, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { leftMargin = px(18f) })
+            col.addView(linha, col.indexOfChild(faixa) + 1, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+        setContentView(Barras.afastar(raiz))
     }
 
     // ================= Relógio e velocidade =================
@@ -485,8 +531,16 @@ class InicioActivity : Activity() {
         tCarro.visibility = if (carro == null) View.GONE else View.VISIBLE
         tCarro.text = carro ?: ""
         tCarro.setTextColor(if (Carroceria.estado.portaAberta() != null) Color.rgb(255, 190, 60) else textoApagado)
-        val tb = Obd.valor("turbo")
-        tRumo.text = if (tb == null) "-- bar" else "%.1f bar".format(tb)
+        if (s10) {
+            val tb = Obd.valor("turbo")
+            tRumo.text = if (tb == null) "-- bar" else "%.1f bar".format(tb)
+        } else {
+            // Sem turbo: nível do tanque (se a central informar) ou a carga do motor
+            val comb = Obd.valor("comb"); val carga = Obd.valor("carga")
+            tituloRumo.text = if (comb != null) "Tanque" else "Carga do motor"
+            val x = comb ?: carga
+            tRumo.text = if (x == null) "-- %" else "%.0f %%".format(x)
+        }
         val v = Obd.valor("v")
         tBateria.text = if (v == null) "-- V" else "%.1f V".format(v)
         tBateria.setTextColor(when {
@@ -656,7 +710,7 @@ class InicioActivity : Activity() {
         val t = System.currentTimeMillis()
         if (!agora && t - ultimaChecagemWaze < 2000) return
         ultimaChecagemWaze = t
-        val aberto = Prefs.modo(this) == Prefs.MODO_RADIO && TelaDividida.flutuantePossivel(this) && TelaDividida.navAberto(this)
+        val aberto = !deitada && Prefs.modo(this) == Prefs.MODO_RADIO && TelaDividida.flutuantePossivel(this) && TelaDividida.navAberto(this)
         if (aberto != modoWaze) aplicarModoWaze(aberto)
     }
 

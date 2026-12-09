@@ -26,29 +26,40 @@ object Atualizador {
 
     val configurado get() = BuildConfig.REPO_GITHUB.contains("/")
 
-    /** Devolve a versão nova, se houver. Faz acesso à internet: não chamar na tela principal. */
-    fun verificar(): Versao? {
+    /**
+     * Devolve a versão nova, se houver. Faz acesso à internet: não chamar na tela principal.
+     * Canal estável: só a "latest" do GitHub. Canal de teste: também as pré-versões (a maior de todas).
+     */
+    fun verificar(c: Context? = null): Versao? {
         if (!configurado) return null
-        val c = URL("https://api.github.com/repos/${BuildConfig.REPO_GITHUB}/releases/latest")
-            .openConnection() as HttpURLConnection
-        c.connectTimeout = 8000; c.readTimeout = 8000
-        c.setRequestProperty("Accept", "application/vnd.github+json")
-        c.setRequestProperty("User-Agent", "CentralS10")
+        val teste = c != null && Prefs.canalTeste(c)
+        val url = "https://api.github.com/repos/${BuildConfig.REPO_GITHUB}/releases" + if (teste) "?per_page=15" else "/latest"
+        val con = URL(url).openConnection() as HttpURLConnection
+        con.connectTimeout = 8000; con.readTimeout = 8000
+        con.setRequestProperty("Accept", "application/vnd.github+json")
+        con.setRequestProperty("User-Agent", "CentralS10")
         try {
-            if (c.responseCode != 200) return null
-            val j = JSONObject(c.inputStream.bufferedReader().readText())
+            if (con.responseCode != 200) return null
+            val texto = con.inputStream.bufferedReader().readText()
+            val lista = if (teste) org.json.JSONArray(texto).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+                        else listOf(JSONObject(texto))
             // A etiqueta da versão é "v<número>", ex.: v7
-            val codigo = j.optString("tag_name").trimStart('v', 'V').toIntOrNull() ?: return null
-            if (codigo <= BuildConfig.VERSION_CODE) return null
-            val arquivos = j.optJSONArray("assets") ?: return null
-            for (i in 0 until arquivos.length()) {
-                val a = arquivos.getJSONObject(i)
-                if (a.optString("name").endsWith(".apk")) {
-                    return Versao(codigo, j.optString("name", "v$codigo"), a.getString("browser_download_url"), j.optString("body", ""))
+            var melhor: Versao? = null
+            for (j in lista) {
+                if (j.optBoolean("draft")) continue
+                val codigo = j.optString("tag_name").trimStart('v', 'V').toIntOrNull() ?: continue
+                if (codigo <= BuildConfig.VERSION_CODE || codigo <= (melhor?.codigo ?: 0)) continue
+                val arquivos = j.optJSONArray("assets") ?: continue
+                for (i in 0 until arquivos.length()) {
+                    val a = arquivos.getJSONObject(i)
+                    if (a.optString("name").endsWith(".apk")) {
+                        melhor = Versao(codigo, j.optString("name", "v$codigo"), a.getString("browser_download_url"), j.optString("body", ""))
+                        break
+                    }
                 }
             }
-            return null
-        } finally { c.disconnect() }
+            return melhor
+        } finally { con.disconnect() }
     }
 
     /** Pode instalar atualizações? (permissão "instalar apps desconhecidos" para este app) */
@@ -93,7 +104,7 @@ object Atualizador {
     fun verificarEmSegundoPlano(c: Context, instalarSozinho: Boolean = true) {
         Thread {
             try {
-                val v = verificar() ?: return@Thread
+                val v = verificar(c) ?: return@Thread
                 Log.i(TAG, "versão nova: ${v.codigo}")
                 if (instalarSozinho && podeInstalar(c)) baixarEInstalar(c, v) else avisar(c, v)
             } catch (e: Exception) {

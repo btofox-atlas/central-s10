@@ -10,6 +10,7 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothSocket
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
@@ -73,6 +74,13 @@ object Obd {
         thread?.interrupt()
     }
 
+    /** Para e liga de novo (trocou o carro: BLE x Bluetooth clássico). */
+    fun reiniciar(c: Context) {
+        val antiga = thread
+        parar()
+        Thread { try { antiga?.join(8000) } catch (_: Exception) {}; fechar(); iniciar(c) }.start()
+    }
+
     /** Lê os códigos de defeito (modos 03, 07 e 0A). Resposta na thread principal. */
     fun lerCodigos(fim: (List<Codigo>?, String?) -> Unit) {
         val principal = Handler(Looper.getMainLooper())
@@ -92,7 +100,7 @@ object Obd {
         for ((modo, tipo) in modos) {
             val r = enviar("%02X".format(modo), 6000)
             for ((cab, bytes) in ObdElm.mensagens(r)) {
-                ObdElm.codigos(bytes, modo).forEach { lista += Codigo(ObdElm.nomeModulo(cab), it, tipo) }
+                ObdElm.codigos(bytes, modo, protocoloCan).forEach { lista += Codigo(ObdElm.nomeModulo(cab), it, tipo) }
             }
         }
         if (permanentes) Vigia.codigos(app, lista.filter { it.tipo != "permanente" })
@@ -104,7 +112,7 @@ object Obd {
             try {
                 if (Prefs.modo(app) != Prefs.MODO_RADIO || !Prefs.obdAuto(app)) { estado = "Desligado nos ajustes"; dormir(10_000); continue }
                 val dev = procurar() ?: run { dormir(4_000); null } ?: continue
-                conectar(dev)
+                if (Prefs.obdClassico(app)) conectarClassico(dev) else conectar(dev)
                 iniciarElm()
                 lerSempre()
             } catch (e: InterruptedException) {
@@ -137,8 +145,17 @@ object Obd {
             val pediu = try { ad.enable() } catch (_: Exception) { false }
             var n = 0
             while (pediu && !ad.isEnabled && n++ < 20) Thread.sleep(500)
-            if (!ad.isEnabled) { estado = "Bluetooth do Android desligado (não consegui ligar)"; return null }
+            if (!ad.isEnabled) { estado = "Bluetooth do Android desligado (ligue nos ajustes)"; return null }
             Thread.sleep(1500)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 31 &&
+            app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            estado = "Falta a permissão de Bluetooth (abra a tela inicial e permita)"; return null
+        }
+        if (Prefs.obdClassico(app)) return procurarClassico(ad)
+        if (android.os.Build.VERSION.SDK_INT >= 31 &&
+            app.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
+            estado = "Falta a permissão de Bluetooth (abra a tela inicial e permita)"; return null
         }
         if (app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             estado = "Falta a permissão de localização (abra a tela inicial)"; return null
@@ -174,6 +191,63 @@ object Obd {
             else -> "Viu ${vistos.size} aparelhos, mas nenhum \"${Prefs.obdNome(app)}\" (tentativa $tentativas). Chave ligada? vLinker na tomada?"
         }
         return dev
+    }
+
+    // ================= Bluetooth clássico (ELM327 "mini" azul e parecidos) =================
+    private val SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+    private var sock: BluetoothSocket? = null
+    private val nomesObd = listOf("obd", "elm", "v-link", "vlink", "car scan", "scan")
+
+    /** O ELM327 clássico precisa estar pareado nos ajustes de Bluetooth do Android (senha 1234 ou 0000). */
+    private fun procurarClassico(ad: BluetoothAdapter): BluetoothDevice? {
+        tentativas++
+        val nome = Prefs.obdNome(app).lowercase()
+        val pareados = try { ad.bondedDevices.toList() } catch (_: Exception) { emptyList() }
+        fun nomeDe(d: BluetoothDevice) = (try { d.name } catch (_: Exception) { null } ?: "").lowercase()
+        val dev = pareados.firstOrNull { nomeDe(it).contains(nome) }
+            ?: pareados.firstOrNull { d -> nomesObd.any { nomeDe(d).contains(it) } }
+        if (dev == null) estado = "Adaptador não pareado: nos ajustes de Bluetooth da central, pareie o \"OBDII\" (senha 1234). " +
+            "Pareados agora: ${pareados.size}"
+        return dev
+    }
+
+    private fun conectarClassico(dev: BluetoothDevice) {
+        estado = "Conectando em ${dev.name ?: "adaptador"}…"
+        caiu = false
+        try { adaptador()?.cancelDiscovery() } catch (_: Exception) {}
+        // Três jeitos de abrir o canal serial: os clones do ELM327 nem sempre aceitam o primeiro.
+        val jeitos = listOf<() -> BluetoothSocket>(
+            { dev.createRfcommSocketToServiceRecord(SPP) },
+            { dev.createInsecureRfcommSocketToServiceRecord(SPP) },
+            { dev.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType).invoke(dev, 1) as BluetoothSocket },
+        )
+        var erro: Exception? = null
+        var s: BluetoothSocket? = null
+        for (j in jeitos) {
+            val t = try { j() } catch (e: Exception) { erro = e; continue }
+            try { t.connect(); s = t; break } catch (e: Exception) { erro = e; try { t.close() } catch (_: Exception) {} }
+            Thread.sleep(500)
+        }
+        if (s == null) throw Exception("o adaptador não aceitou a conexão (${erro?.message ?: "?"}). Ele está na tomada OBD?")
+        sock = s
+        val sk = s
+        Thread({
+            val b = ByteArray(512)
+            try {
+                val ent = sk.inputStream
+                while (true) {
+                    val n = ent.read(b)
+                    if (n < 0) break
+                    synchronized(trava) { buffer.append(String(b, 0, n, Charsets.ISO_8859_1)); trava.notifyAll() }
+                }
+            } catch (_: Exception) {}
+            if (sock === sk) {
+                caiu = true; conectado = false; carroResponde = false
+                synchronized(trava) { trava.notifyAll() }
+            }
+        }, "obd-leitor").apply { isDaemon = true; start() }
+        conectado = true
+        estado = "Adaptador conectado"
     }
 
     @Volatile var tentativas = 0; private set
@@ -279,6 +353,8 @@ object Obd {
         conectado = false; carroResponde = false
         try { gatt?.disconnect(); gatt?.close() } catch (_: Exception) {}
         gatt = null
+        val s = sock; sock = null
+        try { s?.close() } catch (_: Exception) {}
     }
 
     /** Manda um comando ao ELM e devolve a resposta (até o ">"). */
@@ -321,6 +397,11 @@ object Obd {
     /** Só escreve no adaptador, sem esperar resposta. */
     @Suppress("DEPRECATION")
     private fun escrever(texto: String) {
+        sock?.let { s ->
+            try { s.outputStream.write(texto.toByteArray(Charsets.ISO_8859_1)); s.outputStream.flush() }
+            catch (e: Exception) { caiu = true; throw Exception("o adaptador desconectou") }
+            return
+        }
         val g = gatt ?: throw Exception("desconectado")
         val w = chEscrita ?: throw Exception("desconectado")
         val dados = texto.toByteArray(Charsets.ISO_8859_1)
@@ -338,6 +419,7 @@ object Obd {
 
     // ================= ELM327 e leituras =================
     private var suportados: Set<Int> = emptySet()
+    @Volatile private var protocoloCan = true
 
     private fun respostaRuim(r: String) = r.isBlank() || listOf("NO DATA", "UNABLE", "ERROR", "STOPPED", "?").any { r.uppercase().contains(it) }
 
@@ -346,17 +428,22 @@ object Obd {
         enviar("ATZ", 4000); Thread.sleep(500)
         for (c in listOf("ATE0", "ATL0", "ATS1", "ATH1", "ATAT1")) enviar(c)
         lerTensao()
-        // A S10 usa CAN 11 bits 500k (protocolo 6). Se não responder, deixa o adaptador procurar.
-        enviar("ATSP6")
+        // Tenta o último protocolo que funcionou (S10: 6 = CAN 11 bits 500k). Se não responder, deixa o adaptador procurar.
+        val ult = Prefs.obdProto(app)
+        enviar("ATSP$ult")
         var r = enviar("0100", 6000)
-        if (respostaRuim(r)) { enviar("ATSP0"); r = enviar("0100", 15000) }
+        if (respostaRuim(r)) { enviar("ATSP0"); r = enviar("0100", 20000) }
         if (respostaRuim(r)) {
             carroResponde = false
             estado = "Adaptador conectado; o carro não responde (chave desligada?)"
             return
         }
+        protocolo = enviar("ATDPN").trim().removePrefix("A")
+        if (protocolo.length == 1 && protocolo[0] in "123456789ABC") Prefs.setObdProto(app, protocolo)
+        // Carros antigos (K-line / J1850, protocolos 1 a 5): sem cabeçalho (o leitor das respostas é feito para o CAN).
+        protocoloCan = protocolo.isEmpty() || protocolo[0] !in "12345"
+        if (!protocoloCan) { enviar("ATH0"); r = enviar("0100", 6000) }
         descobrirPids(r)
-        protocolo = enviar("ATDPN").removePrefix("A")
         carroResponde = true
         estado = "Conectado ao carro"
     }

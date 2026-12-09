@@ -36,7 +36,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(40))
         }
-        setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(18, 24, 30)); addView(raiz) })
+        setContentView(Barras.afastar(ScrollView(this).apply { setBackgroundColor(Color.rgb(18, 24, 30)); addView(raiz) }))
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
         tratarIntent(intent)
     }
@@ -93,14 +93,23 @@ class MainActivity : Activity() {
         titulo("Central S10")
         texto("Em qual aparelho este app está instalado?")
         botao("📱  Este é o CELULAR") { Prefs.setModo(this, Prefs.MODO_CELULAR); montar() }
-        botao("🚗  Este é o RÁDIO da S10") { Prefs.setModo(this, Prefs.MODO_RADIO); montar() }
+        botao("🚗  Este é o RÁDIO (multimídia do carro)") { Prefs.setModo(this, Prefs.MODO_RADIO); montar() }
     }
 
     // ---------- Rádio ----------
     private fun telaRadio() {
         titulo("Central S10 · Rádio")
         val ip = Rede.meuIp()
-        texto(if (ip != null) "✅ Esperando destinos do celular\nIP deste rádio: $ip" else "⚠️ Sem Wi-Fi: conecte o rádio no Starlink")
+        texto(if (ip != null) "✅ Esperando destinos do celular\nIP deste rádio: $ip" else "⚠️ Sem Wi-Fi: conecte o rádio na internet")
+        val s10 = Prefs.ehS10(this)
+
+        secao("Qual é o carro")
+        linha(
+            botaoPequeno((if (s10) "● " else "○ ") + "S10") { trocarCarro(Prefs.CARRO_S10) },
+            botaoPequeno((if (!s10) "● " else "○ ") + "TR4 / outro") { trocarCarro(Prefs.CARRO_TR4) },
+        )
+        texto(if (s10) "S10: portas, luzes e setas pela rede da carroceria (vLinker MC+)."
+              else "Outro carro: só os dados do motor pelo OBD (ELM327 Bluetooth). Sem portas, luzes e turbo.")
 
         secao("Tela inicial")
         botao("🏠  Abrir a tela inicial da S10") { startActivity(Intent(this, InicioActivity::class.java)) }
@@ -115,6 +124,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
 
+        if (s10) {
         secao("Waze em cima, S10 embaixo")
         texto("Os destinos (do celular, das mensagens ou do botão 🧭 Destino) abrem o Waze na metade de cima da tela. " +
             "A tela inicial da S10 se ajusta embaixo. Para fechar o Waze: botão de apps recentes e arrastar o Waze para o lado.")
@@ -133,6 +143,8 @@ class MainActivity : Activity() {
                 try { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
                 catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
             }
+        }
+
         }
 
         secao("Radares (reserva do Waze)")
@@ -168,13 +180,22 @@ class MainActivity : Activity() {
         texto("Na tela que abrir, toque em \"Selecionar app de local fictício\" e escolha Central S10. " +
             "Assim o Waze usa o GPS do celular quando ele está no carro, e o do rádio quando não está.")
 
-        secao("OBD (vLinker)")
+        secao(if (s10) "OBD (vLinker)" else "OBD (ELM327 Bluetooth)")
         texto(if (Obd.carroResponde) "🟢 " + Obd.estado else if (Obd.conectado) "🟡 " + Obd.estado else "⚪ " + Obd.estado)
         botao("📊  Abrir o painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
-        botao("🎧  Modo escuta (portas, luzes, pneus)") { startActivity(Intent(this, EscutaActivity::class.java)) }
-        val avisosCarro = Prefs.avisosCarro(this)
-        botao("Avisos do carro (porta aberta andando, seta esquecida, luzes acesas): " + if (avisosCarro) "SIM" else "NÃO") {
-            Prefs.setAvisosCarro(this, !avisosCarro); montar()
+        if (s10) {
+            botao("🎧  Modo escuta (portas, luzes, pneus)") { startActivity(Intent(this, EscutaActivity::class.java)) }
+            val avisosCarro = Prefs.avisosCarro(this)
+            botao("Avisos do carro (porta aberta andando, seta esquecida, luzes acesas): " + if (avisosCarro) "SIM" else "NÃO") {
+                Prefs.setAvisosCarro(this, !avisosCarro); montar()
+            }
+        } else {
+            texto("1. Ligue a chave com o adaptador na tomada OBD.\n2. Toque abaixo, procure \"OBDII\" (ou parecido) e pareie com a senha 1234 (ou 0000).\n" +
+                "3. Volte aqui: o app conecta sozinho em alguns segundos.")
+            botao("🔵  Abrir os ajustes de Bluetooth") {
+                try { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            }
+            pedirBluetooth()
         }
         val acessoPc = Prefs.acessoPc(this)
         botao("Acesso pelo PC na rede de casa: " + if (acessoPc) "SIM" else "NÃO") { Prefs.setAcessoPc(this, !acessoPc); montar() }
@@ -186,7 +207,7 @@ class MainActivity : Activity() {
         }
         raiz.addView(campoObd)
         botaoPequeno("Salvar nome do adaptador") {
-            Prefs.setObdNome(this, campoObd.text.toString().trim().ifBlank { "vLinker" }); montar()
+            Prefs.setObdNome(this, campoObd.text.toString().trim().ifBlank { if (s10) "vLinker" else "OBD" }); montar()
         }.also { raiz.addView(it) }
         texto("Os dados ficam registrados no rádio (pasta Android/data/com.centrals10.app/files/obd) para investigar o painel apagando.")
 
@@ -205,11 +226,13 @@ class MainActivity : Activity() {
                 .put("destino", Destino("Carambeí, PR").paraJson()))
         }.also { raiz.addView(it) }
 
+        if (s10) {
         secao("Adaptador OBD (teste)")
         texto("Ligue o vLinker na tomada OBD com a chave ligada e toque abaixo. " +
             "Mostra se o Android do rádio enxerga o adaptador (só procura, não mexe no carro).")
         obdSaida = texto(obdTexto)
         botao("🔎  Procurar adaptador OBD (15 s)") { buscarObd() }
+        }
 
         rodape()
     }
@@ -396,6 +419,21 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun trocarCarro(c: String) {
+        if (c == Prefs.carro(this)) return
+        Prefs.setCarro(this, c)
+        Prefs.setCanalTeste(this, c == Prefs.CARRO_S10)
+        Obd.reiniciar(this)      // reconecta do jeito certo (BLE x clássico)
+        montar()
+    }
+
+    /** Android 12+: a permissão "Dispositivos próximos" para usar o adaptador OBD. */
+    private fun pedirBluetooth() {
+        if (Build.VERSION.SDK_INT < 31) return
+        val faltam = listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN).filterNot { tem(it) }
+        if (faltam.isNotEmpty()) botao("Permitir o Bluetooth (dispositivos próximos)") { requestPermissions(faltam.toTypedArray(), 6) }
+    }
+
     // ---------- Comum ----------
     private fun rodape() {
         secao("App")
@@ -406,12 +444,16 @@ class MainActivity : Activity() {
         val st = texto("Versão ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})" +
             if (!Atualizador.configurado) "\nAtualização automática ainda não configurada" else "")
         botao("Procurar atualização agora") { st.text = "Procurando…"; procurarAtualizacao(silencioso = false, status = st) }
+        val teste = Prefs.canalTeste(this)
+        botaoPequeno("Receber versões de teste: " + if (teste) "SIM" else "NÃO (só as já testadas)") {
+            Prefs.setCanalTeste(this, !teste); montar()
+        }.also { raiz.addView(it) }
         botaoPequeno("Trocar modo (celular/rádio)") { Prefs.setModo(this, null); montar() }.also { raiz.addView(it) }
     }
 
     private fun procurarAtualizacao(silencioso: Boolean, status: TextView? = null) {
         emSegundoPlano({
-            val v = Atualizador.verificar()
+            val v = Atualizador.verificar(this)
             versaoNova = v
             if (v != null) "Versão nova: ${v.nome}" else "Você está na versão mais nova"
         }) { msg ->

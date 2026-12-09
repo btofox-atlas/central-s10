@@ -61,9 +61,30 @@ object Prefs {
     fun setClima(c: Context, t: String) =
         sp(c).edit().putString("clima", t).putLong("clima_hora", System.currentTimeMillis()).apply()
 
+    // ---------- Qual carro (a mesma Central serve para outros carros, só com o OBD do motor) ----------
+    const val CARRO_S10 = "s10"
+    const val CARRO_TR4 = "tr4"
+    /** Rádio: S10 (portas/luzes pela rede da carroceria, vLinker BLE) ou TR4 (só motor, ELM327 Bluetooth clássico, tela deitada). */
+    fun carro(c: Context): String = sp(c).getString("carro", CARRO_S10) ?: CARRO_S10
+    fun setCarro(c: Context, v: String) = sp(c).edit().putString("carro", v).apply()
+    fun ehS10(c: Context) = carro(c) == CARRO_S10
+    /** ELM327 "mini" e parecidos usam o Bluetooth clássico (pareado nos ajustes do Android); o vLinker usa o BLE. */
+    fun obdClassico(c: Context) = !ehS10(c)
+
+    /** Atualizações: versões de teste (só a S10 do dono) ou só as estáveis (outros carros). */
+    fun canalTeste(c: Context): Boolean = sp(c).getBoolean("canal_teste", ehS10(c))
+    fun setCanalTeste(c: Context, v: Boolean) = sp(c).edit().putBoolean("canal_teste", v).apply()
+
+    /** Último protocolo OBD que funcionou (número do ATDPN). A S10 é o 6 (CAN 11 bits 500k). */
+    fun obdProto(c: Context): String = sp(c).getString("obd_proto", "6") ?: "6"
+    fun setObdProto(c: Context, v: String) = sp(c).edit().putString("obd_proto", v).apply()
+
     /** Rádio: nome (ou parte do nome) do adaptador OBD e se conecta sozinho. */
-    fun obdNome(c: Context): String = sp(c).getString("obd_nome", "vLinker") ?: "vLinker"
-    fun setObdNome(c: Context, v: String) = sp(c).edit().putString("obd_nome", v).apply()
+    fun obdNome(c: Context): String {
+        val padrao = if (ehS10(c)) "vLinker" else "OBD"
+        return sp(c).getString(if (ehS10(c)) "obd_nome" else "obd_nome_classico", padrao) ?: padrao
+    }
+    fun setObdNome(c: Context, v: String) = sp(c).edit().putString(if (ehS10(c)) "obd_nome" else "obd_nome_classico", v).apply()
     fun obdAuto(c: Context): Boolean = sp(c).getBoolean("obd_auto", true)
     fun setObdAuto(c: Context, v: Boolean) = sp(c).edit().putBoolean("obd_auto", v).apply()
 
