@@ -277,10 +277,16 @@ class InicioActivity : Activity() {
             s10.visibility = if (modo == "3d") View.VISIBLE else View.GONE
             imagem.visibility = if (modo == "foto") View.VISIBLE else View.GONE
         }
+        // Segurar o dedo abre a lista; só troca se tocar numa opção (antes trocava sozinho num toque demorado).
         fun proximoModo() {
-            val modo = when (Prefs.s10Modo(this)) { "camadas" -> "gl"; "gl" -> "3d"; "3d" -> "foto"; else -> "camadas" }
-            Prefs.setS10Modo(this, modo); mostrarModo(modo)
-            Toast.makeText(this, when (modo) { "camadas" -> "S10: imagem"; "gl" -> "S10: 3D novo"; "3d" -> "S10: 3D simples"; else -> "S10: foto" }, Toast.LENGTH_SHORT).show()
+            val modos = arrayOf("camadas", "gl", "3d", "foto")
+            val nomes = arrayOf("Imagem (fotos com luzes)", "3D novo", "3D simples", "Foto")
+            val atual = modos.indexOf(Prefs.s10Modo(this)).coerceAtLeast(0)
+            android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Como mostrar a S10")
+                .setSingleChoiceItems(nomes, atual) { d, i -> Prefs.setS10Modo(this, modos[i]); mostrarModo(modos[i]); d.dismiss() }
+                .setNegativeButton("Cancelar", null)
+                .show()
         }
         camadas.aoSegurar = { proximoModo() }
         gl.aoSegurar = { proximoModo() }

@@ -57,7 +57,7 @@ class S10GlView(c: Context) : GLSurfaceView(c) {
             }
             MotionEvent.ACTION_UP -> {
                 val parado = abs(ev.x - xInicio) < 12 && abs(ev.y - yInicio) < 12
-                if (parado && ev.eventTime - ev.downTime > 800) aoSegurar?.invoke()
+                if (parado && ev.eventTime - ev.downTime > 1200) aoSegurar?.invoke()
                 else if (parado) { arrastouAte = 0; performClick() }
             }
         }

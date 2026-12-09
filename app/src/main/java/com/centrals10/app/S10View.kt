@@ -35,7 +35,7 @@ class S10View(c: Context) : View(c) {
     private var arrastouAte = 0L      // pessoa girou com o dedo: não mexe sozinho por um tempo
     private var xToque = 0f
     private var xInicio = 0f
-    /** Segurar o dedo (sem arrastar) troca para a foto. */
+    /** Segurar o dedo (sem arrastar) abre a lista de modos. */
     var aoSegurar: (() -> Unit)? = null
     private val portasAntes = arrayOfNulls<Boolean>(4)
     private var reAntes = false; private var freioAntes = false
