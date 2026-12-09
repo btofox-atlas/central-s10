@@ -79,6 +79,8 @@ object ServidorPc {
                             f.inputStream().use { it.copyTo(saida) }; saida.flush()
                         }
                         "/cmd" -> texto(200, Obd.comando(q["c"] ?: ""))
+                        "/sinais" -> texto(200, SinaisCentral.arquivo(app).let { if (it.isFile) it.readText().takeLast(60_000) else "(vazio)" })
+                        "/ajustes" -> texto(200, SinaisCentral.foto(app))
                         "/escuta" -> texto(200, Obd.escutaRemota(q["p"] ?: "", (q["s"] ?: "10").toIntOrNull() ?: 10))
                         else -> texto(200, "Central S10 - acesso pelo PC (só leitura)\n" +
                             "/estado  /arquivos  /arquivo?n=NOME  /cmd?c=ATI;STI  /escuta?p=61&s=10\n")
