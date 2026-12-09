@@ -28,6 +28,7 @@ import org.json.JSONObject
 /** Tela principal: escolhe o modo (celular ou rádio) e mostra os controles de cada um. */
 class MainActivity : Activity() {
     private lateinit var raiz: LinearLayout
+    private lateinit var nav: LinearLayout
     private var versaoNova: Atualizador.Versao? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,7 +37,15 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(40))
         }
-        setContentView(Barras.afastar(ScrollView(this).apply { setBackgroundColor(Color.rgb(18, 24, 30)); addView(raiz) }))
+        nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Color.rgb(22, 27, 33)); visibility = View.GONE
+        }
+        val tudo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(Estilo.FUNDO)
+            addView(ScrollView(this@MainActivity).apply { addView(raiz) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(nav, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        setContentView(Barras.afastar(tudo))
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
         tratarIntent(intent)
     }
@@ -80,6 +89,8 @@ class MainActivity : Activity() {
 
     private fun montar() {
         raiz.removeAllViews()
+        raiz.setPadding(dp(20), dp(20), dp(20), dp(40))
+        nav.visibility = View.GONE
         statusGps = null
         when (Prefs.modo(this)) {
             Prefs.MODO_RADIO -> { RadioService.iniciar(this); InicioActivity.ajustarLauncher(this); telaRadio() }
@@ -244,114 +255,251 @@ class MainActivity : Activity() {
     }
 
     // ---------- Celular ----------
+    // ================= Celular =================
+    private var aba = "inicio"
+    private fun E(v: Float) = Estilo.dp(this, v)
+    private fun add(v: View) = v.also { raiz.addView(it, Estilo.lpCartao(this)) }
+
     private fun telaCelular() {
-        titulo("Central S10 · Celular")
-        texto("Em qualquer app (WhatsApp, Google Maps, Instagram…) toque em Compartilhar › \"Enviar p/ S10\". Ou digite aqui:")
-        val campo = EditText(this).apply {
-            hint = "Para onde? (endereço, link ou coordenadas)"
-            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); textSize = 18f
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        }
-        raiz.addView(campo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        val status = texto("")
-        botao("🚗  Enviar para a S10") {
-            val t = campo.text.toString()
-            if (t.isBlank()) return@botao
-            status.text = "Enviando…"
-            emSegundoPlano({
-                val d = Interpretador.interpretar(t)
-                val r = Rede.enviar(this, d.paraJson())
-                if (r.optBoolean("ok")) "Enviado ✓  ${d.descricao()}" else "Recusado: ${r.optString("erro")}"
-            }) { status.text = it; if (it.startsWith("Enviado")) campo.setText("") }
-        }
+        raiz.setPadding(E(16f), E(20f), E(16f), E(24f))
+        nav.visibility = View.VISIBLE
+        montarNav()
+        if (aba == "ajustes") ajustesCelular() else inicioCelular()
+    }
 
-        secao("Música do rádio")
-        texto("Controle o Spotify do rádio por aqui. No carro, a notificação do Central S10 também vira o controle (⏮ ⏯ ⏭).")
-        val stMidia = texto("")
-        fun midia(acao: String) {
-            stMidia.text = "…"
-            emSegundoPlano({
-                val m = Rede.enviar(this, JSONObject().put("tipo", "midia").put("acao", acao)).optJSONObject("midia")
-                    ?: return@emSegundoPlano "⚠️ Atualize o rádio"
-                (if (m.optBoolean("tocando")) "▶ " else "⏸ ") + m.optString("titulo").ifBlank { "nada tocando" } +
-                    m.optString("artista").let { if (it.isBlank()) "" else " · $it" }
-            }) { stMidia.text = it }
-        }
-        linha(botaoPequeno("⏮") { midia("anterior") }, botaoPequeno("⏯") { midia("play") }, botaoPequeno("⏭") { midia("proxima") })
-        midia("estado")
+    private fun montarNav() {
+        nav.removeAllViews()
+        fun item(id: String, icone: String, nome: String) = Estilo.texto(this, "$icone\n$nome", Estilo.T_LEGENDA,
+            if (aba == id) Estilo.VERDE else Estilo.TEXTO2, aba == id).apply {
+            gravity = Gravity.CENTER; setPadding(0, E(8f), 0, E(8f)); minHeight = E(56f)
+            setOnClickListener { if (aba != id) { aba = id; montar() } }
+        }.also { nav.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) }
+        item("inicio", "⌂", "Início")
+        item("ajustes", "⚙", "Ajustes")
+    }
 
-        secao("Rádio")
-        val ipSalvo = Prefs.ipRadio(this)
-        val info = texto(if (ipSalvo != null) "Último rádio encontrado: $ipSalvo" else "Rádio ainda não encontrado")
-        botao("🔎  Testar conexão com o rádio") {
-            info.text = "Procurando o rádio na rede…"
-            emSegundoPlano({
-                val r = Rede.enviar(this, JSONObject().put("tipo", "ping"))
-                "✅ Rádio respondeu (${Prefs.ipRadio(this)}, versão ${r.optString("versao")})"
-            }) { info.text = it }
-        }
-        val campoIp = EditText(this).apply {
-            hint = "IP do rádio (só se não achar sozinho)"
-            setText(ipSalvo ?: ""); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
-            inputType = InputType.TYPE_CLASS_PHONE
-        }
-        raiz.addView(campoIp)
-        botaoPequeno("Salvar IP") { Prefs.setIpRadio(this, campoIp.text.toString().trim().ifBlank { null }); montar() }
-            .also { raiz.addView(it) }
-
-        secao("GPS do celular no rádio")
-        texto("Quando o celular conecta no Bluetooth do carro, ele manda o GPS dele para o Waze do rádio.")
-        val nomeCarro = Prefs.btCarroNome(this)
-        botao((if (nomeCarro != null) "✓ Carro: $nomeCarro" else "1. Escolher o Bluetooth do carro")) { escolherCarro() }
+    private fun passosFaltando(): List<Pair<String, () -> Unit>> {
+        val r = ArrayList<Pair<String, () -> Unit>>()
+        if (Prefs.btCarroNome(this) == null) r += "Escolher o Bluetooth do carro" to { escolherCarro() }
         val temLoc = tem(Manifest.permission.ACCESS_FINE_LOCATION)
         val temFundo = Build.VERSION.SDK_INT < 29 || tem(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        botao((if (temLoc && temFundo) "✓ " else "2. ") + "Localização: \"Permitir o tempo todo\"") {
+        if (!temLoc || !temFundo) r += "Localização: \"Permitir o tempo todo\"" to {
             if (!temLoc) requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 2)
-            else if (!temFundo) requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 3)
+            else requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 3)
         }
         val pm = getSystemService(POWER_SERVICE) as PowerManager
-        val semRestricao = pm.isIgnoringBatteryOptimizations(packageName)
-        botao((if (semRestricao) "✓ " else "3. ") + "Bateria: sem restrição para este app") {
+        if (!pm.isIgnoringBatteryOptimizations(packageName)) r += "Bateria: sem restrição para este app" to {
             @Suppress("BatteryLife")
             startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
         }
-        statusGps = texto(if (GpsCelularService.ativo) "📡 Mandando o GPS para o rádio agora" else "GPS desligado (liga sozinho no carro)")
-        linha(
-            botaoPequeno("▶ Mandar agora") { GpsCelularService.ligar(this); raiz.postDelayed({ montar() }, 800) },
-            botaoPequeno("⏹ Parar") { GpsCelularService.desligar(this); raiz.postDelayed({ montar() }, 800) },
-        )
-
-        secao("Avisos no rádio")
-        texto("As mensagens do WhatsApp aparecem na tela do rádio. Se tiver link de mapa, aparece \"Ir para lá\".")
-        val leitura = AvisosService.permitido(this)
-        botao((if (leitura) "✓ " else "1. ") + "Permitir ler as notificações") {
+        if (!AvisosService.permitido(this)) r += "Permitir ler as notificações" to {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
-        if (!leitura) texto("Se o Central S10 aparecer apagado: Configurações › Aplicativos › Central S10 › ⋮ (canto de cima) › " +
-            "\"Permitir configurações restritas\", e tente de novo.")
-        val apps = Prefs.appsAvisos(this)
-        botao("Apps: " + apps.joinToString(", ") { nomeApp(it) }.ifBlank { "nenhum" }) { escolherApps() }
-        val soCarro = Prefs.avisosSoNoCarro(this)
-        botao("Só quando estiver no carro: " + if (soCarro) "SIM" else "NÃO (sempre)") {
-            Prefs.setAvisosSoNoCarro(this, !soCarro); montar()
+        if (!Atualizador.podeInstalar(this)) r += "Deixar o app se atualizar" to { startActivity(Atualizador.telaPermissao(this)) }
+        return r
+    }
+
+    private fun inicioCelular() {
+        raiz.addView(Estilo.texto(this, "Central S10", Estilo.T_TITULO, Estilo.TEXTO, true).apply { setPadding(0, 0, 0, E(12f)) })
+
+        versaoNova?.let { v ->
+            add(Estilo.cartao(this, borda = Estilo.VERDE).apply {
+                addView(Estilo.linha(this@MainActivity, "Versão nova: ${v.nome}", "Toque para atualizar", "⬇", Estilo.VERDE) { atualizar(v) })
+            })
         }
-        val ligados = Prefs.avisosLigados(this)
-        botao("Avisos: " + if (ligados) "LIGADOS" else "DESLIGADOS") { Prefs.setAvisosLigados(this, !ligados); montar() }
-        val stAviso = texto("")
-        botaoPequeno("Mandar aviso de teste ao rádio") {
-            stAviso.text = "Enviando…"
+
+        // --- Estado (sempre à vista) ---
+        val st = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val cartaoSt = Estilo.cartao(this).apply { addView(st) }
+        fun lp() = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        val stRadio = FrameLayoutBox()
+        st.addView(stRadio, lp())
+        stRadio.mostrar(Estilo.status(this, "Rádio", "Procurando…", Estilo.TEXTO2))
+        val gps = GpsCelularService.ativo
+        st.addView(Estilo.status(this, "GPS", if (gps) "Enviando" else if (Prefs.btCarroNome(this) != null) "No carro" else "Configurar",
+            if (gps) Estilo.VERDE else if (Prefs.btCarroNome(this) != null) Estilo.TEXTO2 else Estilo.AMBAR), lp())
+        val avisosOk = AvisosService.permitido(this) && Prefs.avisosLigados(this)
+        st.addView(Estilo.status(this, "Avisos", if (avisosOk) "Ligados" else "Desligados",
+            if (avisosOk) Estilo.VERDE else Estilo.AMBAR), lp())
+        add(cartaoSt)
+        emSegundoPlano({
+            val r = Rede.enviar(this, JSONObject().put("tipo", "ping"))
+            "ok:" + r.optString("versao")
+        }) { res ->
+            stRadio.mostrar(if (res.startsWith("ok:")) Estilo.status(this, "Rádio", "Conectado", Estilo.VERDE)
+                else Estilo.status(this, "Rádio", "Fora da rede", Estilo.VERMELHO))
+        }
+
+        // --- Para onde? (ação principal) ---
+        val c = Estilo.cartao(this, "Para onde?")
+        val campo = EditText(this).apply {
+            hint = "Endereço, link ou coordenadas"
+            setTextColor(Estilo.TEXTO); setHintTextColor(Estilo.TEXTO2); textSize = Estilo.T_CORPO
+            background = Estilo.fundoCartao(this@MainActivity, Estilo.CAMPO, 10f, Estilo.CAMPO)
+            setPadding(E(14f), E(12f), E(14f), E(12f)); minHeight = E(48f)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        c.addView(campo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = E(10f) })
+        val status = Estilo.texto(this, "", Estilo.T_LEGENDA, Estilo.TEXTO2)
+        fun enviar(d: Destino) {
+            status.text = "Enviando…"; status.setTextColor(Estilo.TEXTO2)
             emSegundoPlano({
-                val r = Rede.enviar(this, JSONObject().put("tipo", "aviso").put("appNome", "Teste")
-                    .put("titulo", "Celular").put("texto", "Se apareceu no rádio, os avisos funcionam ✓"))
-                if (r.optBoolean("ok")) "✅ Enviado. Apareceu no rádio?" else "⚠️ O rádio recusou (atualize o rádio para a 0.3)"
-            }) { stAviso.text = it }
-        }.also { raiz.addView(it) }
+                val r = Rede.enviar(this, d.paraJson())
+                if (r.optBoolean("ok")) { Prefs.addDestinoRecente(this, d); "✓ Enviado: ${d.descricao()}" } else "O rádio recusou: ${r.optString("erro")}"
+            }) { status.text = it; status.setTextColor(if (it.startsWith("✓")) Estilo.VERDE else Estilo.VERMELHO)
+                if (it.startsWith("✓")) campo.setText("") }
+        }
+        c.addView(Estilo.botaoPrincipal(this, "Enviar para a S10") {
+            val t = campo.text.toString()
+            if (t.isBlank()) { status.text = "Digite um endereço ou cole um link."; status.setTextColor(Estilo.AMBAR); return@botaoPrincipal }
+            enviar(Interpretador.interpretar(t))
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        c.addView(status.apply { setPadding(0, E(6f), 0, 0) })
+        val recentes = Prefs.destinosRecentes(this).take(6)
+        if (recentes.isNotEmpty()) {
+            c.addView(Estilo.texto(this, "Recentes", Estilo.T_LEGENDA, Estilo.TEXTO2).apply { setPadding(0, E(8f), 0, E(6f)) })
+            val fila = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            recentes.forEach { d -> fila.addView(Estilo.chip(this, d.descricao()) { enviar(d) },
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = E(8f) }) }
+            c.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(fila) })
+        }
+        c.addView(Estilo.texto(this, "Ou, em qualquer app: Compartilhar › Enviar p/ S10", Estilo.T_LEGENDA, Estilo.TEXTO2).apply { setPadding(0, E(10f), 0, 0) })
+        add(c)
 
-        secao("Permissões (uma vez só)")
-        val instalar = Atualizador.podeInstalar(this)
-        botao((if (instalar) "✓ " else "") + "Deixar o app se atualizar") { startActivity(Atualizador.telaPermissao(this)) }
+        // --- Música do rádio ---
+        val m = Estilo.cartao(this)
+        val linhaM = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val tTit = Estilo.texto(this, "Música do rádio", Estilo.T_CORPO, Estilo.TEXTO, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        val tArt = Estilo.texto(this, "…", Estilo.T_LEGENDA, Estilo.TEXTO2).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        info.addView(tTit); info.addView(tArt)
+        linhaM.addView(info, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        fun midia(acao: String) {
+            emSegundoPlano({
+                val j = Rede.enviar(this, JSONObject().put("tipo", "midia").put("acao", acao)).optJSONObject("midia")
+                    ?: return@emSegundoPlano "|Atualize o rádio"
+                j.optString("titulo").ifBlank { "Nada tocando" } + "|" +
+                    (if (j.optBoolean("tocando")) "Tocando" else "Pausado") + j.optString("artista").let { if (it.isBlank()) "" else " · $it" }
+            }) { r -> tTit.text = r.substringBefore('|').ifBlank { "Música do rádio" }; tArt.text = r.substringAfter('|') }
+        }
+        fun icone(s: String, tam: Float, acao: String) = Estilo.texto(this, s, tam, Estilo.TEXTO).apply {
+            gravity = Gravity.CENTER; minWidth = E(48f); minHeight = E(48f); setOnClickListener { midia(acao) }
+        }.also { linhaM.addView(it) }
+        icone("⏮", 20f, "anterior"); icone("⏯", 24f, "play"); icone("⏭", 20f, "proxima")
+        m.addView(linhaM)
+        add(m)
+        midia("estado")
 
-        rodape()
+        // --- Primeiros passos (some quando estiver tudo pronto) ---
+        val faltam = passosFaltando()
+        if (faltam.isNotEmpty()) {
+            val total = 5
+            val p = Estilo.cartao(this, borda = Color.argb(120, 245, 184, 61))
+            val cab = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            cab.addView(Estilo.texto(this, "Primeiros passos", Estilo.T_SUB, Estilo.TEXTO, true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            cab.addView(Estilo.texto(this, "${total - faltam.size} de $total", Estilo.T_CORPO, Estilo.AMBAR))
+            p.addView(cab)
+            faltam.forEachIndexed { i, (nome, acao) ->
+                if (i > 0) p.addView(Estilo.divisor(this), Estilo.lpDivisor(this))
+                p.addView(Estilo.linha(this, nome, null, "›", Estilo.AMBAR, acao))
+            }
+            if (!AvisosService.permitido(this)) p.addView(Estilo.texto(this,
+                "Se o Central S10 aparecer apagado na lista: Configurações › Aplicativos › Central S10 › ⋮ › \"Permitir configurações restritas\".",
+                Estilo.T_LEGENDA, Estilo.TEXTO2).apply { setPadding(0, E(6f), 0, 0) })
+            add(p)
+        }
+    }
+
+    private fun ajustesCelular() {
+        raiz.addView(Estilo.texto(this, "Ajustes", Estilo.T_TITULO, Estilo.TEXTO, true).apply { setPadding(0, 0, 0, E(12f)) })
+        fun grupo(titulo: String, vararg vs: View) {
+            raiz.addView(Estilo.texto(this, titulo, Estilo.T_LEGENDA, Estilo.TEXTO2, true).apply { setPadding(E(4f), E(8f), 0, E(6f)) })
+            val c = Estilo.cartao(this)
+            vs.forEachIndexed { i, v -> if (i > 0) c.addView(Estilo.divisor(this), Estilo.lpDivisor(this)); c.addView(v) }
+            add(c)
+        }
+
+        // Avisos
+        val apps = Prefs.appsAvisos(this)
+        val stAviso = Estilo.texto(this, "", Estilo.T_LEGENDA, Estilo.TEXTO2)
+        grupo("AVISOS NO RÁDIO",
+            Estilo.chave(this, "Mandar avisos para o rádio", "Mensagens aparecem na tela do rádio; link de mapa vira \"Ir para lá\"",
+                Prefs.avisosLigados(this)) { Prefs.setAvisosLigados(this, it) },
+            Estilo.linha(this, "Apps", apps.joinToString(", ") { nomeApp(it) }.ifBlank { "nenhum" }) { escolherApps() },
+            Estilo.chave(this, "Só quando estiver no carro", "Conectado no Bluetooth do carro", Prefs.avisosSoNoCarro(this)) {
+                Prefs.setAvisosSoNoCarro(this, it) },
+            Estilo.linha(this, "Mandar um aviso de teste", null, "›") {
+                stAviso.text = "Enviando…"
+                emSegundoPlano({
+                    val r = Rede.enviar(this, JSONObject().put("tipo", "aviso").put("appNome", "Teste")
+                        .put("titulo", "Celular").put("texto", "Se apareceu no rádio, os avisos funcionam ✓"))
+                    if (r.optBoolean("ok")) "✓ Enviado. Apareceu no rádio?" else "O rádio recusou o aviso"
+                }) { stAviso.text = it }
+            },
+            stAviso,
+        )
+
+        // GPS
+        val nomeCarro = Prefs.btCarroNome(this)
+        val gps = GpsCelularService.ativo
+        grupo("GPS DO CELULAR NO RÁDIO",
+            Estilo.linha(this, "Bluetooth do carro", nomeCarro ?: "Escolher", "›") { escolherCarro() },
+            Estilo.chave(this, "Mandar o GPS agora", if (gps) "Enviando para o rádio" else "Liga sozinho quando conecta no carro", gps) {
+                if (it) GpsCelularService.ligar(this) else GpsCelularService.desligar(this)
+                raiz.postDelayed({ montar() }, 800)
+            },
+        )
+
+        // Rádio
+        val ipSalvo = Prefs.ipRadio(this)
+        val info = Estilo.texto(this, if (ipSalvo != null) "Último rádio encontrado: $ipSalvo" else "Rádio ainda não encontrado", Estilo.T_LEGENDA, Estilo.TEXTO2)
+        val campoIp = EditText(this).apply {
+            hint = "IP do rádio (só se não achar sozinho)"; setText(ipSalvo ?: "")
+            setTextColor(Estilo.TEXTO); setHintTextColor(Estilo.TEXTO2); textSize = Estilo.T_CORPO
+            background = Estilo.fundoCartao(this@MainActivity, Estilo.CAMPO, 10f, Estilo.CAMPO)
+            setPadding(E(14f), E(10f), E(14f), E(10f)); inputType = InputType.TYPE_CLASS_PHONE
+        }
+        val avancado = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(0, E(4f), 0, E(8f))
+            addView(campoIp, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = E(8f) })
+            addView(Estilo.botao(this@MainActivity, "Salvar IP") {
+                Prefs.setIpRadio(this@MainActivity, campoIp.text.toString().trim().ifBlank { null }); montar() })
+        }
+        grupo("RÁDIO",
+            Estilo.linha(this, "Testar conexão com o rádio", null, "›") {
+                info.text = "Procurando o rádio na rede…"
+                emSegundoPlano({
+                    val r = Rede.enviar(this, JSONObject().put("tipo", "ping"))
+                    "✓ Rádio respondeu (${Prefs.ipRadio(this)}, versão ${r.optString("versao")})"
+                }) { info.text = it }
+            },
+            info,
+            Estilo.linha(this, "Avançado", "IP do rádio manual", "▾") { avancado.visibility = if (avancado.visibility == View.GONE) View.VISIBLE else View.GONE },
+            avancado,
+        )
+
+        // Permissões que faltam
+        val faltam = passosFaltando()
+        if (faltam.isNotEmpty()) grupo("FALTA CONFIGURAR", *faltam.map { (n, a) -> Estilo.linha(this, n, null, "›", Estilo.AMBAR, a) }.toTypedArray())
+
+        // App
+        val stApp = Estilo.texto(this, "Versão ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Estilo.T_LEGENDA, Estilo.TEXTO2)
+        val v = versaoNova
+        grupo("APP",
+            *listOfNotNull(
+                v?.let { Estilo.linha(this, "Atualizar para ${it.nome}", null, "⬇", Estilo.VERDE) { atualizar(it) } },
+                Estilo.linha(this, "Procurar atualização", null, "›") { stApp.text = "Procurando…"; procurarAtualizacao(false, stApp) },
+                stApp,
+                Estilo.chave(this, "Receber versões de teste", "Versões novas antes de serem liberadas para todos", Prefs.canalTeste(this)) {
+                    Prefs.setCanalTeste(this, it) },
+                Estilo.linha(this, "Trocar modo (celular/rádio)", null, "›") { Prefs.setModo(this, null); aba = "inicio"; montar() },
+            ).toTypedArray()
+        )
+    }
+
+    /** Caixinha para trocar o conteúdo depois (estado do rádio que chega da rede). */
+    private inner class FrameLayoutBox : android.widget.FrameLayout(this@MainActivity) {
+        fun mostrar(v: View) { removeAllViews(); addView(v) }
     }
 
     private fun tem(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
@@ -489,7 +637,7 @@ class MainActivity : Activity() {
     }.also { raiz.addView(it) }
 
     private fun secao(t: String) = TextView(this).apply {
-        text = t.uppercase(); textSize = 13f; setTextColor(Color.rgb(61, 220, 132)); typeface = Typeface.DEFAULT_BOLD
+        text = t.uppercase(); textSize = 13f; setTextColor(Estilo.TEXTO2); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         setPadding(0, dp(22), 0, dp(6))
     }.also { raiz.addView(it) }
 
@@ -499,6 +647,8 @@ class MainActivity : Activity() {
 
     private fun botao(t: String, acao: () -> Unit) = Button(this).apply {
         text = t; textSize = 18f; isAllCaps = false; gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        setTextColor(Estilo.TEXTO); stateListAnimator = null
+        background = Estilo.fundoCartao(this@MainActivity, Estilo.CARTAO, 12f)
         setPadding(dp(16), dp(14), dp(16), dp(14))
         setOnClickListener { acao() }
     }.also {
@@ -506,7 +656,8 @@ class MainActivity : Activity() {
     }
 
     private fun botaoPequeno(t: String, acao: () -> Unit) = Button(this).apply {
-        text = t; textSize = 16f; isAllCaps = false
+        text = t; textSize = 16f; isAllCaps = false; setTextColor(Estilo.TEXTO); stateListAnimator = null
+        background = Estilo.fundoCartao(this@MainActivity, Estilo.CAMPO, 10f)
         setOnClickListener { acao() }
     }
 

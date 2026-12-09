@@ -57,6 +57,7 @@ class InicioActivity : Activity() {
     private lateinit var tObd: TextView
     private lateinit var tCarro: TextView
     private var fotoLuzes: FotoLuzesView? = null
+    private var luzesPainel: LuzesPainelView? = null
     private lateinit var tBateria: TextView
     private lateinit var tMotor: TextView
     private lateinit var tRpm: TextView
@@ -97,9 +98,9 @@ class InicioActivity : Activity() {
     private var ultimaPos: Location? = null
 
     // ---------- Cores ----------
-    private val fundo = Color.rgb(8, 12, 20)
+    private val fundo = Color.rgb(16, 20, 24)
     private val neon = Color.rgb(0, 190, 255)
-    private val cartao = Color.rgb(16, 24, 38)
+    private val cartao = Color.rgb(26, 32, 39)
     private val textoClaro = Color.rgb(230, 238, 245)
     private val textoApagado = Color.rgb(130, 145, 160)
 
@@ -208,14 +209,13 @@ class InicioActivity : Activity() {
         if (negrito) typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
     }
 
-    private fun caixa(cor: Int = cartao, borda: Int = Color.argb(70, 0, 190, 255)) = GradientDrawable().apply {
-        setColor(cor); cornerRadius = px(22f).toFloat(); setStroke(px(2f).coerceAtLeast(1), borda)
+    private fun caixa(cor: Int = cartao, borda: Int = Color.argb(22, 255, 255, 255)) = GradientDrawable().apply {
+        setColor(cor); cornerRadius = px(20f).toFloat(); setStroke(px(1.5f).coerceAtLeast(1), borda)
     }
 
     private fun montar() {
         val raiz = FrameLayout(this)
-        raiz.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.rgb(10, 22, 40), fundo, Color.rgb(4, 6, 10)))
+        raiz.setBackgroundColor(fundo)
 
         col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -269,6 +269,11 @@ class InicioActivity : Activity() {
         }
         col.addView(faixa, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(8f) })
         col.addView(topo)
+        if (s10) {
+            luzesPainel = LuzesPainelView(this)
+            col.addView(luzesPainel, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10f); bottomMargin = px(4f) })
+            luzesPainel!!.setOnClickListener { startActivity(Intent(this, PainelObdActivity::class.java)) }
+        }
 
         // --- A S10 ---
         val foto = FrameLayout(this)
@@ -532,8 +537,22 @@ class InicioActivity : Activity() {
         tObd.setTextColor(if (avisos > 0) Color.rgb(255, 190, 60) else textoApagado)
         val lanterna = if (s10) null else SinaisCentral.lanternaAcesa(this)
         fotoLuzes?.aceso = lanterna == true
-        val carro = if (s10) Carroceria.resumo(Carroceria.estado, System.currentTimeMillis())
-            else if (lanterna == true) "💡 Lanterna acesa" else null
+        val agora = System.currentTimeMillis()
+        val v = Obd.valor("v"); val t = Obd.valor("motor"); val r = Obd.valor("rpm"); val comb = Obd.valor("comb")
+        val bateriaRuim = v != null && (v > 15.3 || if ((r ?: 0.0) > 500) v < 12.4 else v < 11.8)
+        val quente = t != null && t >= 105
+        luzesPainel?.let { lp ->
+            val e = Carroceria.estado
+            val ok = e.conhecido(agora)
+            val piscando = e.piscaHora != 0L && agora - e.piscaHora < 12_000
+            lp.estado = LuzesPainelView.Estado(
+                setaEsq = ok && piscando && (e.setaEsq || e.alerta), setaDir = ok && piscando && (e.setaDir || e.alerta),
+                luzes = ok && e.luzes == true, alto = ok && e.farolAlto == true, porta = if (ok) e.portaAberta() else null,
+                travado = ok && e.travado == true, re = ok && e.re == true,
+                bateria = bateriaRuim, temperatura = quente, injecao = Obd.luzInjecao == true,
+                combustivel = comb != null && comb < 15)
+        }
+        val carro = if (s10) null else if (lanterna == true) "💡 Lanterna acesa" else null
         tCarro.visibility = if (carro == null) View.GONE else View.VISIBLE
         tCarro.text = carro ?: ""
         tCarro.setTextColor(if (Carroceria.estado.portaAberta() != null) Color.rgb(255, 190, 60) else textoApagado)
@@ -547,18 +566,15 @@ class InicioActivity : Activity() {
             val x = comb ?: carga
             tRumo.text = if (x == null) "-- %" else "%.0f %%".format(x)
         }
-        val v = Obd.valor("v")
         tBateria.text = if (v == null) "-- V" else "%.1f V".format(v)
         tBateria.setTextColor(when {
             v == null -> textoClaro
-            v < 11.8 -> Color.rgb(255, 90, 80)
+            bateriaRuim || v < 11.8 -> Color.rgb(255, 90, 80)
             v < 12.2 -> Color.rgb(255, 190, 60)
             else -> textoClaro
         })
-        val t = Obd.valor("motor")
         tMotor.text = if (t == null) "-- °C" else "%.0f °C".format(t)
-        tMotor.setTextColor(if (t != null && t >= 105) Color.rgb(255, 90, 80) else textoClaro)
-        val r = Obd.valor("rpm")
+        tMotor.setTextColor(if (quente) Color.rgb(255, 90, 80) else textoClaro)
         tRpm.text = if (r == null) "--" else "%.0f".format(r)
     }
 
@@ -744,12 +760,17 @@ class InicioActivity : Activity() {
             linhaWaze.addView(foto, LinearLayout.LayoutParams(0, MATCH_PARENT, 1.4f))
             linhaWaze.addView(topo, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
             col.addView(linhaWaze, i, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            luzesPainel?.let { l -> (l.parent as? ViewGroup)?.removeView(l)
+                col.addView(l, i + 1, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6f) }) }
         } else {
             topo.orientation = LinearLayout.HORIZONTAL
             topo.gravity = Gravity.CENTER_VERTICAL
             esq.layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
             col.addView(topo, i)
-            col.addView(foto, i + 1, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            var j = i + 1
+            luzesPainel?.let { l -> (l.parent as? ViewGroup)?.removeView(l)
+                col.addView(l, j++, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10f); bottomMargin = px(4f) }) }
+            col.addView(foto, j, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
         if (!on) faixa.visibility = View.GONE
         atualizarObd()
