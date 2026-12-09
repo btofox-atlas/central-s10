@@ -67,6 +67,9 @@ object ServidorPc {
                             val e = Carroceria.estado
                             append("carroceria: ").append(Carroceria.resumo(e, System.currentTimeMillis()) ?: "?")
                                 .append("  portas=").append(e.portas.joinToString(",")).append('\n')
+                            append("rede: vel=").append(e.velCan?.let { "%.1f".format(it) }).append(" rpm=").append(e.rpmCan?.toInt())
+                                .append(" freio_mao=").append(e.freioMao).append(" cinto=").append(e.cinto).append(" baixo=").append(e.farolBaixo)
+                                .append(" pneus_kPa=").append(e.pneus?.joinToString(",")).append('\n')
                             Obd.valores.toSortedMap().forEach { (k, v) -> append(k).append(" = ").append(v).append('\n') }
                         })
                         "/arquivos" -> texto(200, (pasta().listFiles() ?: emptyArray()).sortedBy { it.name }

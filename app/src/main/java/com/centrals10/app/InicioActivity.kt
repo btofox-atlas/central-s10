@@ -549,6 +549,8 @@ class InicioActivity : Activity() {
                 setaEsq = ok && piscando && (e.setaEsq || e.alerta), setaDir = ok && piscando && (e.setaDir || e.alerta),
                 luzes = ok && e.luzes == true, alto = ok && e.farolAlto == true, porta = if (ok) e.portaAberta() else null,
                 travado = ok && e.travado == true, re = ok && e.re == true,
+                baixo = ok && e.farolBaixo == true, freioMao = ok && e.freioMao == true,
+                semCinto = ok && e.cinto == false && (Obd.valor("vel") ?: 0.0) > 10,
                 bateria = bateriaRuim, temperatura = quente, injecao = Obd.luzInjecao == true,
                 combustivel = comb != null && comb < 15)
         }

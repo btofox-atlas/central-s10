@@ -13,6 +13,14 @@ object Carroceria {
         @Volatile var travado: Boolean? = null
         @Volatile var luzes: Boolean? = null       // lanterna/farol
         @Volatile var farolAlto: Boolean? = null
+        @Volatile var farolBaixo: Boolean? = null  // luz baixa (a lanterna sozinha é "luzes" sem farolBaixo)
+        @Volatile var freioMao: Boolean? = null
+        @Volatile var cinto: Boolean? = null       // cinto do motorista afivelado
+        @Volatile var velCan: Double? = null       // km/h (calibrado pelo GPS)
+        @Volatile var rpmCan: Double? = null
+        @Volatile var motorCanHora = 0L
+        @Volatile var pneus: IntArray? = null      // kPa, ordem a confirmar (DE, DD, TE, TD?)
+        @Volatile var pneusHora = 0L
         @Volatile var freio: Boolean? = null
         @Volatile var re: Boolean? = null
         @Volatile var setaEsq = false
@@ -53,8 +61,18 @@ object Carroceria {
                 e.luzes = b[1] and 0x40 != 0
                 e.farolAlto = b[1] and 0x20 != 0
                 e.re = b[2] and 0x02 != 0
+                e.farolBaixo = b[3] and 0xC0 == 0xC0
                 if (e.setaEsq || e.setaDir || e.alerta) e.piscaHora = agora
             }
+            // Gravação de 09/12/2026 (gravacoes\mapa-gmlan.md)
+            "103B4040" -> e.freioMao = b[0] and 0x04 != 0              // 84 puxado, 80 solto
+            "10330058" -> e.cinto = b[0] and 0x80 == 0                 // B3 sem cinto, 73 com cinto
+            "10210040" -> { if (b.size < 2) return false               // velocidade: valor / 59,09 = km/h (GPS)
+                e.velCan = ((b[0] shl 8) or b[1]) / 59.09; e.motorCanHora = agora; return true }
+            "102CA040" -> { if (b.size < 4) return false               // rotação: bytes 2-3 / 4
+                e.rpmCan = ((b[2] shl 8) or b[3]) / 4.0; e.motorCanHora = agora; return true }
+            "103D4040" -> { if (b.size < 6) return false               // pneus? 4 valores x 4 kPa (a confirmar)
+                e.pneus = intArrayOf(b[2] * 4, b[3] * 4, b[4] * 4, b[5] * 4); e.pneusHora = agora }
             else -> return false
         }
         e.atualizado = agora

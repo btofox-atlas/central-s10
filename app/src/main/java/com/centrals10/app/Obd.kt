@@ -681,13 +681,21 @@ object Obd {
         val ligado = (rpm ?: 0.0) > 400
         val (cada, dur) = if (vel < 5 && !ligado) 0L to 20_000L  // desligado: quase sempre na carroceria
                           else if (vel < 5) 0L to 7000L          // ligado parado: motor atualiza a cada ~8 s
-                          else 10_000L to 1500L                  // andando: mais motor (vigia, turbo)
+                          else 4000L to 8000L                    // andando: rotação/velocidade vêm da carroceria também
         if (System.currentTimeMillis() - espiadaFim < cada) return
         try {
             pararPedido = false
             if (!trocarParaCarroceria(proto)) { ultimoErro = "não consegui trocar para a rede da carroceria"; return }
             for (c in listOf("ATS0", "ATCAF0", "ATCSM1")) enviar(c)
-            monitorar(dur) { t, l -> Escuta.quadro(l)?.let { q -> Carroceria.aplicar(Carroceria.estado, q.first, q.second, t) } }
+            monitorar(dur) { t, l -> Escuta.quadro(l)?.let { q ->
+                Carroceria.aplicar(Carroceria.estado, q.first, q.second, t)
+                // Rotação e velocidade também passam na carroceria: mantém os cards vivos durante a espiada
+                if (q.first == "10210040" || q.first == "102CA040") {
+                    val e = Carroceria.estado
+                    e.velCan?.let { valores["vel"] = it }; e.rpmCan?.let { valores["rpm"] = it }
+                    ultimoDado = System.currentTimeMillis()
+                }
+            } }
         } finally {
             if (!caiu) {
                 // Volta para a rede do motor. Se não responder, reinicia o adaptador.

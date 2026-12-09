@@ -18,6 +18,7 @@ class LuzesPainelView(c: Context) : View(c) {
     class Estado(
         val setaEsq: Boolean = false, val setaDir: Boolean = false, val luzes: Boolean = false, val alto: Boolean = false,
         val porta: Int? = null, val travado: Boolean = false, val re: Boolean = false,
+        val baixo: Boolean = false, val freioMao: Boolean = false, val semCinto: Boolean = false,
         val bateria: Boolean = false, val temperatura: Boolean = false, val injecao: Boolean = false, val combustivel: Boolean = false,
     )
 
@@ -45,7 +46,7 @@ class LuzesPainelView(c: Context) : View(c) {
         val pisca = (System.currentTimeMillis() / 400) % 2 == 0L
         val carroceria = listOf(
             Luz("Seta", verde, ::setaEsq) to (e.setaEsq && pisca),
-            Luz("Luzes", verde, ::farolBaixo) to e.luzes,
+            Luz(if (e.baixo) "Baixo" else if (e.luzes) "Lanterna" else "Luzes", verde, ::farolBaixo) to (e.luzes || e.baixo),
             Luz("Alto", azul, ::farolAlto) to e.alto,
             Luz(e.porta?.let { nomesPorta.getOrNull(it) } ?: "Porta", vermelho, ::porta) to (e.porta != null),
             Luz("Trava", branco, ::cadeado) to e.travado,
@@ -53,6 +54,8 @@ class LuzesPainelView(c: Context) : View(c) {
             Luz("Seta", verde, ::setaDir) to (e.setaDir && pisca),
         )
         val alertas = listOf(
+            Luz("Freio", vermelho, ::freioMao) to e.freioMao,
+            Luz("Cinto", vermelho, ::cinto) to e.semCinto,
             Luz("Bateria", vermelho, ::bateria) to e.bateria,
             Luz("Motor", vermelho, ::termometro) to e.temperatura,
             Luz("Injeção", ambar, ::motor) to e.injecao,
@@ -136,6 +139,19 @@ class LuzesPainelView(c: Context) : View(c) {
         val s = t.style; t.style = Paint.Style.FILL
         val tt = Paint(t).apply { textSize = 19f; textAlign = Paint.Align.CENTER; isFakeBoldText = true }
         c.drawText("R", 12f, 19f, tt); t.style = s
+    }
+    private fun freioMao(c: Canvas, t: Paint, p: Path) {
+        p.reset(); p.addCircle(12f, 12f, 6.5f, Path.Direction.CW)
+        p.addArc(RectF(2.5f, 4f, 10f, 20f), 120f, 120f); p.addArc(RectF(14f, 4f, 21.5f, 20f), -60f, 120f)
+        traco(c, t, p)
+        val tt = Paint(t).apply { style = Paint.Style.FILL; textSize = 9f; textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+        c.drawText("P", 12f, 15.2f, tt)
+    }
+    private fun cinto(c: Canvas, t: Paint, p: Path) {
+        p.reset(); p.addCircle(10f, 4.5f, 2.2f, Path.Direction.CW)
+        p.moveTo(7f, 21f); p.lineTo(7f, 12f); p.quadTo(7f, 8.5f, 10f, 8.5f); p.quadTo(13f, 8.5f, 13f, 12f); p.lineTo(13f, 15f); p.lineTo(17f, 15f); p.lineTo(17f, 21f)
+        p.moveTo(14.5f, 8f); p.lineTo(6.5f, 17.5f)
+        traco(c, t, p)
     }
     private fun bateria(c: Canvas, t: Paint, p: Path) {
         p.reset(); p.addRoundRect(RectF(3f, 7f, 21f, 19f), 1.5f, 1.5f, Path.Direction.CW)
