@@ -13,9 +13,17 @@ object Navegar {
     private const val PKG_WAZE = "com.waze"
     private const val PKG_MAPS = "com.google.android.apps.maps"
 
+    fun instalado(c: Context, pkg: String) = c.packageManager.getLaunchIntentForPackage(pkg) != null
+    /** Botão do mapa: Waze se tiver; senão Google Maps. */
+    fun abrirMapa(c: Context) {
+        if (instalado(c, PKG_WAZE)) { TelaDividida.abrirWaze(c); return }
+        c.packageManager.getLaunchIntentForPackage(PKG_MAPS)?.let { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
     fun abrir(c: Context, d: Destino) {
         if (Prefs.modo(c) == Prefs.MODO_RADIO) Prefs.addDestinoRecente(c, d)
-        val usarMaps = Prefs.appNav(c) == Prefs.NAV_MAPS
+        // Escolheu o Waze mas ele não está instalado (centrais em que a Play Store não oferece o Waze): usa o Maps.
+        val usarMaps = Prefs.appNav(c) == Prefs.NAV_MAPS || (!instalado(c, PKG_WAZE) && instalado(c, PKG_MAPS))
         val uri = if (usarMaps) {
             if (d.temCoordenadas) "google.navigation:q=${d.lat},${d.lon}"
             else "google.navigation:q=" + Uri.encode(d.consulta)

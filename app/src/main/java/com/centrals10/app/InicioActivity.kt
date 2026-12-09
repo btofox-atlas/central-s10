@@ -389,7 +389,7 @@ class InicioActivity : Activity() {
             return tn
         }
         atalho("🧭", "Destino") { escolherDestino() }
-        atalho("🗺", "Waze") { TelaDividida.abrirWaze(this) }
+        atalho("🗺", if (Navegar.instalado(this, "com.waze")) "Waze" else "Mapa") { Navegar.abrirMapa(this) }
         if (s10) atalho("🏠", "Portões") { abrirPortoes() }
         atalho("🎵", "Música") { abrirMusica() }
         atalho("📊", "Painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
@@ -795,7 +795,7 @@ class InicioActivity : Activity() {
             .setTitle("Para onde?")
             .setView(ScrollView(this).apply { addView(caixa) })
             .setPositiveButton("Ir") { _, _ -> val t = campo.text.toString().trim(); if (t.isNotBlank()) Navegar.abrir(this, Destino(t)) }
-            .setNeutralButton("Só abrir o Waze") { _, _ -> TelaDividida.abrirWaze(this) }
+            .setNeutralButton("Só abrir o mapa") { _, _ -> Navegar.abrirMapa(this) }
             .setNegativeButton("Cancelar", null)
         dialogo = b.show()
     }
