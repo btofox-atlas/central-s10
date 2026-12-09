@@ -42,6 +42,8 @@ object Prefs {
     fun avisosLigados(c: Context): Boolean = sp(c).getBoolean("avisos_ligados", true)
     fun setAvisosLigados(c: Context, v: Boolean) = sp(c).edit().putBoolean("avisos_ligados", v).apply()
     /** Celular: só manda quando está no carro (Bluetooth do carro conectado). */
+    fun somSeparadoFeito(c: Context): Boolean = sp(c).getBoolean("som_separado_feito", false)
+    fun setSomSeparadoFeito(c: Context, v: Boolean) = sp(c).edit().putBoolean("som_separado_feito", v).apply()
     fun avisosSoNoCarro(c: Context): Boolean = sp(c).getBoolean("avisos_so_carro", true)
     fun setAvisosSoNoCarro(c: Context, v: Boolean) = sp(c).edit().putBoolean("avisos_so_carro", v).apply()
     /** Celular: está conectado no Bluetooth do carro agora. */

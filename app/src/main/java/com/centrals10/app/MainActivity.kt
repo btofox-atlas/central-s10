@@ -296,6 +296,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
         if (!Atualizador.podeInstalar(this)) r += "Deixar o app se atualizar" to { startActivity(Atualizador.telaPermissao(this)) }
+        if (ehSamsung() && !Prefs.somSeparadoFeito(this)) r += "Áudio do WhatsApp no celular (Samsung)" to { explicarSomSeparado() }
         return r
     }
 
@@ -393,7 +394,7 @@ class MainActivity : Activity() {
         // --- Primeiros passos (some quando estiver tudo pronto) ---
         val faltam = passosFaltando()
         if (faltam.isNotEmpty()) {
-            val total = 5
+            val total = 5 + (if (ehSamsung() && !Prefs.somSeparadoFeito(this)) 1 else 0) + (if (ehSamsung() && Prefs.somSeparadoFeito(this)) 1 else 0)
             val p = Estilo.cartao(this, borda = Color.argb(120, 245, 184, 61))
             val cab = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             cab.addView(Estilo.texto(this, "Primeiros passos", Estilo.T_SUB, Estilo.TEXTO, true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -450,6 +451,11 @@ class MainActivity : Activity() {
             },
         )
 
+        // Som separado (Samsung)
+        if (ehSamsung()) grupo("SOM NO CARRO",
+            Estilo.linha(this, "Áudio do WhatsApp no celular", "Samsung: \"Som separado por app\". O resto do som vai para o carro.", "›") { explicarSomSeparado() },
+        )
+
         // Rádio
         val ipSalvo = Prefs.ipRadio(this)
         val info = Estilo.retorno(this).apply { text = if (ipSalvo != null) "Último rádio encontrado: $ipSalvo" else "Rádio ainda não encontrado" }
@@ -495,6 +501,36 @@ class MainActivity : Activity() {
                 Estilo.linha(this, "Trocar modo (celular/rádio)", null, "›") { Prefs.setModo(this, null); aba = "inicio"; montar() },
             ).toTypedArray()
         )
+    }
+
+    private fun ehSamsung() = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+
+    /** Passo a passo do "Som separado por app" da Samsung + atalho para a tela de som. */
+    private fun explicarSomSeparado() {
+        AlertDialog.Builder(this)
+            .setTitle("Áudio do WhatsApp no celular")
+            .setMessage("O Android não deixa um app mudar o som de outro; a Samsung tem isso pronto:\n\n" +
+                "1. Toque em \"Abrir os ajustes de som\" e procure \"Som separado por app\".\n" +
+                "2. Ligue a chave \"Ativar agora\".\n" +
+                "3. Em \"App\", escolha o WhatsApp.\n" +
+                "4. Em \"Dispositivo de áudio\", escolha \"Telefone\".\n\n" +
+                "Pronto: os áudios do WhatsApp tocam no celular e música, YouTube etc. vão para o rádio.\n" +
+                "Não funciona com Android Auto ou CarPlay sem fio (só com o Bluetooth comum do rádio).")
+            .setPositiveButton("Abrir os ajustes de som") { _, _ -> abrirSomSeparado() }
+            .setNeutralButton("Já configurei") { _, _ -> Prefs.setSomSeparadoFeito(this, true); montar() }
+            .setNegativeButton("Fechar", null)
+            .show()
+    }
+
+    private fun abrirSomSeparado() {
+        val tentativas = listOf(
+            Intent().setClassName("com.android.settings", "com.android.settings.Settings\$SeparateAppSoundSettingsActivity"),
+            Intent("com.samsung.android.settings.SEPARATE_APP_SOUND"),
+            Intent(Settings.ACTION_SOUND_SETTINGS),
+        )
+        for (i in tentativas) {
+            try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (_: Exception) {}
+        }
     }
 
     /** Caixinha para trocar o conteúdo depois (estado do rádio que chega da rede). */
