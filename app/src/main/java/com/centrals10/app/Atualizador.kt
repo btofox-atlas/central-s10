@@ -127,6 +127,9 @@ object Atualizador {
             .setAutoCancel(true)
             .build()
         try { (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(5, n) } catch (_: Exception) {}
+        if (Prefs.modo(c) == Prefs.MODO_RADIO) Pilulas.mostrar(c, Pilulas.Aviso("Atualização disponível", "Central ${Prefs.nomeCarro(c)} versão ${v.nome}",
+            Pilulas.Nivel.OK, "baixar", fixo = true, grupo = "atualizacao",
+            acoes = listOf(Pilulas.Acao("Instalar agora", true) { Thread { try { baixarEInstalar(c, v) } catch (_: Exception) {} }.start() }, Pilulas.Acao("Depois") {})))
     }
 }
 

@@ -50,6 +50,7 @@ class TesteMidiaActivity : Activity() {
         btn("1. 🎙  Microfone: gravar 4 s (fale alguma coisa)") { comPermissao { microfone() } }
         btn("2. 🗣  Reconhecimento de voz: falar uma frase") { comPermissao { voz() } }
         btn("3. 🎵  Spotify: fila, comandos e playlists (deixe o Spotify tocando)") { spotify() }
+        btn("4. 🧭  Sensores: inclinômetro e bússola (deixe o carro parado)") { sensores() }
         saida = Estilo.texto(this, "", Estilo.T_LEGENDA + 1f, Estilo.TEXTO).apply {
             setTextIsSelectable(true); setPadding(E(12f), E(12f), E(12f), E(12f)); background = Estilo.fundoCartao(this@TesteMidiaActivity)
         }
@@ -183,8 +184,55 @@ class TesteMidiaActivity : Activity() {
         h.postDelayed({ if (navegador === mb && mb.isConnected == false) anotar("navegar: (sem resposta em 8 s)") }, 8000)
     }
 
+    // ---------- 4. sensores (inclinômetro / bússola) ----------
+    private var ouvinteSensor: android.hardware.SensorEventListener? = null
+    private fun sensores() {
+        anotar("--- Sensores do rádio")
+        val sm = getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager
+        val todos = sm.getSensorList(android.hardware.Sensor.TYPE_ALL)
+        anotar("lista (${todos.size}): " + todos.joinToString { it.name + " [" + it.type + "]" }.ifEmpty { "nenhum" })
+        val acel = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
+        val mag = sm.getDefaultSensor(android.hardware.Sensor.TYPE_MAGNETIC_FIELD)
+        anotar("acelerômetro (inclinômetro): " + if (acel != null) "✅ ${acel.name}" else "❌ não tem")
+        anotar("magnético (bússola parado): " + if (mag != null) "✅ ${mag.name}" else "❌ não tem")
+        if (acel == null && mag == null) return
+        ouvinteSensor?.let { sm.unregisterListener(it) }
+        val g = FloatArray(3); val m = FloatArray(3); var temG = false; var temM = false; var n = 0
+        val o = object : android.hardware.SensorEventListener {
+            override fun onSensorChanged(e: android.hardware.SensorEvent) {
+                if (e.sensor.type == android.hardware.Sensor.TYPE_ACCELEROMETER) { System.arraycopy(e.values, 0, g, 0, 3); temG = true }
+                else { System.arraycopy(e.values, 0, m, 0, 3); temM = true }
+            }
+            override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
+        }
+        ouvinteSensor = o
+        acel?.let { sm.registerListener(o, it, android.hardware.SensorManager.SENSOR_DELAY_UI) }
+        mag?.let { sm.registerListener(o, it, android.hardware.SensorManager.SENSOR_DELAY_UI) }
+        val laco = object : Runnable {
+            override fun run() {
+                n++
+                val sb = StringBuilder()
+                if (temG) {
+                    val frente = Math.toDegrees(Math.atan2(g[1].toDouble(), g[2].toDouble()))
+                    val lado = Math.toDegrees(Math.atan2(g[0].toDouble(), g[2].toDouble()))
+                    sb.append("acel x=%.2f y=%.2f z=%.2f → frente %.0f°, lado %.0f°".format(g[0], g[1], g[2], frente, lado))
+                } else if (acel != null) sb.append("acelerômetro: sem leitura")
+                if (temM) {
+                    val r = FloatArray(9); val ori = FloatArray(3)
+                    val rumo = if (temG && android.hardware.SensorManager.getRotationMatrix(r, null, g, m)) {
+                        android.hardware.SensorManager.getOrientation(r, ori); (Math.toDegrees(ori[0].toDouble()) + 360) % 360 } else null
+                    sb.append("  |  mag x=%.0f y=%.0f z=%.0f µT".format(m[0], m[1], m[2])).append(rumo?.let { "  rumo %.0f°".format(it) } ?: "")
+                }
+                anotar(sb.toString())
+                if (n < 5) h.postDelayed(this, 1000) else { sm.unregisterListener(o); ouvinteSensor = null; anotar("(fim: incline/gire o rádio? os números mudaram?)") }
+            }
+        }
+        h.postDelayed(laco, 1000)
+    }
+
     override fun onDestroy() {
         reconhecedor?.destroy(); navegador?.disconnect()
+        ouvinteSensor?.let { (getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager).unregisterListener(it) }
         super.onDestroy()
     }
 }

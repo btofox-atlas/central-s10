@@ -233,18 +233,29 @@ class MainActivity : Activity() {
         texto("Os dados ficam registrados no rádio (pasta Android/data/com.centrals10.app/files/obd) para investigar o painel apagando.")
 
         secao("Avisos do celular (WhatsApp…)")
-        texto("As mensagens aparecem num cartão em cima do Waze" +
+        texto("As mensagens aparecem numa pílula em cima da tela (embaixo do Waze no modo Waze). Tocar abre as respostas; segurar o dedo liga/desliga a leitura em voz alta" +
             if (Settings.canDrawOverlays(this)) "." else " (precisa da permissão 1 acima).")
         val mostrarTexto = Prefs.avisoTexto(this)
         botao("Mostrar o texto da mensagem: " + if (mostrarTexto) "SIM" else "NÃO (só quem mandou)") {
             Prefs.setAvisoTexto(this, !mostrarTexto); montar()
         }
         val voz = Prefs.avisoVoz(this)
-        botao("Ler em voz alta: " + if (voz) "SIM" else "NÃO") { Prefs.setAvisoVoz(this, !voz); montar() }
-        botaoPequeno("Mostrar um aviso de teste") {
-            AvisoTela.mostrar(this, JSONObject().put("appNome", "Teste").put("titulo", "Central S10")
-                .put("texto", "Assim aparecem as mensagens do celular.")
-                .put("destino", Destino("Carambeí, PR").paraJson()))
+        botao("Ler as mensagens em voz alta: " + if (voz) "SIM" else "NÃO") {
+            Prefs.setAvisoVoz(this, !voz); if (voz) Prefs.setMaosLivres(this, false); montar() }
+        val maos = Prefs.maosLivres(this)
+        botao("Mãos livres (lê, pergunta \"quer responder?\" e escuta): " + if (maos) "SIM" else "NÃO") {
+            Prefs.setMaosLivres(this, !maos); if (!maos) Prefs.setAvisoVoz(this, true)
+            if (!maos && !Ditado.temMicrofone(this)) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 32)
+            montar() }
+        if (!Ditado.temMicrofone(this)) botaoPequeno("Permitir o microfone (para responder falando)") {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 32) }.also { raiz.addView(it) }
+        botaoPequeno("Mostrar avisos de teste") {
+            val m = Mensagens.adicionar(JSONObject().put("app", "teste").put("appNome", "Teste").put("chave", "teste").put("responder", true).put("titulo", "Maria")
+                .put("texto", "Assim aparecem as mensagens do celular. Toque para ver as respostas."))
+            AvisoTela.mostrar(this, JSONObject().put("appNome", "Teste").put("titulo", "Maria")
+                .put("texto", "Assim aparecem as mensagens do celular. Toque para ver as respostas."), m)
+            Pilulas.mostrar(this, Pilulas.Aviso("Seta ligada", "Exemplo de alerta do Vigia (atenção)", Pilulas.Nivel.ATENCAO, "seta"))
+            Pilulas.mostrar(this, Pilulas.Aviso("Porta aberta andando", "Exemplo de perigo: só some no ✕", Pilulas.Nivel.PERIGO, "porta"))
         }.also { raiz.addView(it) }
 
         if (s10) {

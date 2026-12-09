@@ -48,6 +48,12 @@ class RadioService : Service() {
         ServidorPc.iniciar(this)
         try { SinaisCentral.iniciar(this) } catch (_: Exception) {}
         principal.postDelayed(verificarAtualizacao, 60_000L)    // 1 min depois de ligar
+        Mensagens.aoTerminar = { m, ok, erro ->
+            Pilulas.mostrar(this, if (ok) Pilulas.Aviso("Enviado para ${m.titulo}", "“${m.resposta}”", Pilulas.Nivel.OK, "ok", segundos = 5)
+                else Pilulas.Aviso("Resposta não foi", "Para ${m.titulo}: $erro", Pilulas.Nivel.ATENCAO, "info",
+                    acoes = listOf(Pilulas.Acao("Tentar de novo", true) { m.resposta?.let { Mensagens.responder(m, it) } })))
+        }
+        principal.postDelayed(avisosDoSistema, 25_000L)
     }
 
     /** Android 14+: o tipo "localização" só vale com a permissão já dada; senão o Android derruba o app. */
@@ -62,6 +68,37 @@ class RadioService : Service() {
             startForeground(1, notificacaoFixa(), especial)
         }
     }
+
+    /** Avisos do próprio app em pílula: atualização instalada, permissão faltando, OBD sem conectar. */
+    private var obdAvisado = false
+    private val avisosDoSistema = object : Runnable {
+        override fun run() {
+            val c = this@RadioService
+            val v = BuildConfig.VERSION_NAME
+            if (Prefs.versaoVista(c) != v) {
+                if (Prefs.versaoVista(c) != null) Pilulas.mostrar(c, Pilulas.Aviso("Atualização instalada", "Central ${Prefs.nomeCarro(c)} versão $v", Pilulas.Nivel.OK, "baixar", segundos = 10))
+                Prefs.setVersaoVista(c, v)
+            }
+            if (!AvisosService.permitido(c)) Pilulas.mostrar(c, Pilulas.Aviso("Falta uma permissão", "Acesso às notificações (música e mensagens)",
+                Pilulas.Nivel.ATENCAO, "cadeado", fixo = true, grupo = "perm_notif",
+                acoes = listOf(Pilulas.Acao("Abrir o ajuste", true) { abrirTela(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) })))
+            principal.postDelayed(obdSemConectar, 120_000L)
+        }
+    }
+    private val obdSemConectar = object : Runnable {
+        override fun run() {
+            val c = this@RadioService
+            if (Obd.conectado) { obdAvisado = false; principal.postDelayed(this, 60_000L); return }
+            if (!obdAvisado) {
+                obdAvisado = true
+                Pilulas.mostrar(c, Pilulas.Aviso("OBD não conecta", Obd.estado, Pilulas.Nivel.PERIGO, "bluetooth", grupo = "obd",
+                    acoes = listOf(Pilulas.Acao("Tentar de novo", true) { Obd.reiniciar(c) },
+                        Pilulas.Acao("Ajustes do OBD") { abrirTela(Intent(c, MainActivity::class.java)) })))
+            }
+            principal.postDelayed(this, 60_000L)
+        }
+    }
+    private fun abrirTela(i: Intent) = try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 

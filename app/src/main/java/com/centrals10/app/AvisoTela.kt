@@ -46,11 +46,26 @@ object AvisoTela {
         val destino = msg.optJSONObject("destino")?.let { Destino.deJson(it) }
 
         notificar(c, app, titulo, texto, destino)
-        // Avisos do carro falam sempre (só o texto); mensagens do celular só se a voz estiver ligada.
-        if (msg.optBoolean("falar")) falar(c, msg.optString("texto"))
-        else if (Prefs.avisoVoz(c)) falar(c, "$app. $titulo. $texto")
-        if (faixa?.invoke(msg, m) == true) return
-        if (Settings.canDrawOverlays(c)) cartao(c, app, titulo, texto, destino, m)
+        // Mãos livres (mensagem que dá para responder): lê, pergunta e escuta. Senão, lê se a leitura estiver ligada.
+        val maos = m != null && m.podeResponder && Prefs.maosLivres(c) && Prefs.avisoVoz(c)
+        if (msg.optBoolean("falar")) Voz.falar(c, msg.optString("texto"))
+        else if (!maos && Prefs.avisoVoz(c)) Voz.falar(c, "$app. $titulo. $texto")
+
+        val acoes = ArrayList<Pilulas.Acao>()
+        if (m != null && m.podeResponder) {
+            acoes += Pilulas.Acao("🎤 Responder", true) { Ditado.abrir(c, m) }
+        }
+        if (destino != null) acoes += Pilulas.Acao("📍 Ir para lá") {
+            Prefs.setUltimoDestino(c, destino.paraJson().toString())
+            try { Navegar.abrir(c, destino) } catch (_: Exception) {}
+        }
+        if (m != null && m.podeResponder) for ((rot, t) in Mensagens.prontas()) acoes += Pilulas.Acao(rot) { Mensagens.responder(m, t) }
+        Pilulas.mostrar(c, Pilulas.Aviso(
+            titulo = titulo.ifBlank { app }, texto = texto,
+            foto = m?.foto, selo = m?.selo,
+            acoes = acoes, grupo = "msg:$app:$titulo", fixo = false,
+            segundos = if (acoes.isEmpty()) 12 else 15))
+        if (maos && m != null) Ditado.maosLivres(c, m)
     }
 
     private fun cartao(c: Context, app: String, titulo: String, texto: String, destino: Destino?, m: Mensagens.Msg?) {

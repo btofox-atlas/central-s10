@@ -71,6 +71,13 @@ class AvisosService : NotificationListenerService() {
         }
 
         val app = sbn.packageName
+        // foto do contato (ícone grande da notificação) e o ícone do app, pequenos, para a pílula do rádio
+        val foto = try {
+            @Suppress("DEPRECATION")
+            val quem = (msgs?.lastOrNull() as? Bundle)?.let { if (Build.VERSION.SDK_INT >= 28) it.getParcelable<Person>("sender_person")?.icon else null }
+            (quem ?: n.getLargeIcon())?.loadDrawable(this)?.let { png64(it, 96) }
+        } catch (_: Exception) { null }
+        val selo = synchronized(selos) { selos.getOrPut(app) { try { png64(packageManager.getApplicationIcon(app), 64) } catch (_: Exception) { "" } } }
         // botão "Responder" do WhatsApp (com campo de texto): guarda para responder pelo rádio
         val resp = n.actions?.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }
         val chave = synchronized(acoes) {
@@ -87,11 +94,22 @@ class AvisosService : NotificationListenerService() {
                 .put("appNome", nomeApp)
                 .put("titulo", titulo)
                 .put("texto", texto)
+            if (foto != null) msg.put("foto", foto)
+            if (selo.isNotBlank()) msg.put("selo", selo)
             try {
                 Interpretador.destinoNaMensagem(texto)?.let { msg.put("destino", it.paraJson()) }
             } catch (_: Exception) {}
             try { Rede.enviar(this, msg) } catch (e: Exception) { Log.w(TAG, "aviso não foi: $e") }
         }
+    }
+
+    /** Imagem pequena em PNG base64 (uma linha) para mandar junto com o aviso. */
+    private fun png64(d: android.graphics.drawable.Drawable, lado: Int): String {
+        val b = android.graphics.Bitmap.createBitmap(lado, lado, android.graphics.Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(b); d.setBounds(0, 0, lado, lado); d.draw(cv)
+        val out = java.io.ByteArrayOutputStream()
+        b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
     }
 
     private fun nomeDoApp(pkg: String): String = try {
@@ -101,6 +119,7 @@ class AvisosService : NotificationListenerService() {
     companion object {
         private const val TAG = "CentralS10"
         private val acoes = LinkedHashMap<String, Notification.Action>()
+        private val selos = HashMap<String, String>()
         private var contador = 0L
 
         /** Responde a mensagem [chave] com [texto] usando o botão "Responder" da notificação. */

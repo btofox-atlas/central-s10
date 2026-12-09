@@ -172,7 +172,7 @@ class InicioActivity : Activity() {
         ligarMusica()
         h.post(clima)
         Mensagens.ouvir(ouvMsgs)
-        AvisoTela.faixa = { msg, m -> if (modoWaze) { mostrarFaixa(msg, m); true } else false }
+        Pilulas.topoWaze = { if (modoWaze) TelaDividida.alturaWaze(this) else null }
         checarWaze(true); atualizarMsgs()
         s10Gl?.onResume()
     }
@@ -182,7 +182,7 @@ class InicioActivity : Activity() {
         desligarGps()
         desligarMusica()
         Mensagens.pararDeOuvir(ouvMsgs)
-        AvisoTela.faixa = null
+        Pilulas.topoWaze = null
         s10Gl?.onPause()
         super.onPause()
     }

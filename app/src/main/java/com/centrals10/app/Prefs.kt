@@ -56,6 +56,11 @@ object Prefs {
     /** Rádio: lê o aviso em voz alta. */
     fun avisoVoz(c: Context): Boolean = sp(c).getBoolean("aviso_voz", false)
     fun setAvisoVoz(c: Context, v: Boolean) = sp(c).edit().putBoolean("aviso_voz", v).apply()
+    /** Mãos livres: lê a mensagem, pergunta "quer responder?" e escuta (padrão desligado). */
+    fun maosLivres(c: Context): Boolean = sp(c).getBoolean("maos_livres", false)
+    fun setMaosLivres(c: Context, v: Boolean) = sp(c).edit().putBoolean("maos_livres", v).apply()
+    fun versaoVista(c: Context): String? = sp(c).getString("versao_vista", null)
+    fun setVersaoVista(c: Context, v: String) = sp(c).edit().putString("versao_vista", v).apply()
 
     /** Rádio: último clima buscado ("☀️ 27°") e quando. */
     fun clima(c: Context): String? = sp(c).getString("clima", null)

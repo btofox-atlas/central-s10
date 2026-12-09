@@ -1,6 +1,7 @@
 package com.centrals10.app
 
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONArray
@@ -152,7 +153,28 @@ object Vigia {
         }
         salvar(c)
         if (alerta) principal.post {
-            AvisoTela.mostrar(c, JSONObject().put("appNome", "⚠️ Vigia ${Prefs.nomeCarro(c)}").put("titulo", "Atenção").put("texto", texto).put("falar", falar))
+            if (falar) Voz.falar(c, texto)
+            Pilulas.mostrar(c, pilula(c, tipo, texto))
+        }
+    }
+
+    /** Alerta do Vigia em pílula: título curto, ícone das luzinhas, cor pela gravidade e o botão que leva à correção. */
+    private fun pilula(c: Context, tipo: String, texto: String): Pilulas.Aviso {
+        fun abrir(cls: Class<*>, aba: String? = null) = Pilulas.Acao(when (aba) { "vigia" -> "Ver a bateria"; "codigos" -> "Ver o código"; null -> "Ver no painel"; else -> "Abrir" }, true) {
+            try { c.startActivity(Intent(c, cls).putExtra("aba", aba).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+        }
+        val P = Pilulas.Nivel.PERIGO; val A = Pilulas.Nivel.ATENCAO
+        return when {
+            tipo == "porta_andando" -> Pilulas.Aviso("Porta aberta andando", texto, P, "porta", acoes = listOf(abrir(InicioActivity::class.java)))
+            tipo == "seta_esquecida" -> Pilulas.Aviso("Seta ligada", texto, A, "seta", acoes = listOf(Pilulas.Acao("OK", true) {}))
+            tipo == "luzes_acesas" -> Pilulas.Aviso("Luzes acesas", texto, A, "farol", acoes = listOf(Pilulas.Acao("OK", true) {}))
+            tipo == "tensao_queda" -> Pilulas.Aviso("Queda de tensão", texto, A, "bateria", acoes = listOf(abrir(PainelObdActivity::class.java, "vigia")))
+            tipo == "partida" -> Pilulas.Aviso("Bateria fraca na partida", texto, P, "bateria", acoes = listOf(abrir(PainelObdActivity::class.java, "vigia")))
+            tipo.startsWith("tensao") -> Pilulas.Aviso(if (tipo == "tensao_alta") "Tensão alta" else "Tensão baixa", texto, P, "bateria", acoes = listOf(abrir(PainelObdActivity::class.java, "vigia")))
+            tipo.startsWith("codigo") -> Pilulas.Aviso("Código de defeito novo", texto, P, "motor", acoes = listOf(abrir(PainelObdActivity::class.java, "codigos")))
+            tipo == "sem_central" -> Pilulas.Aviso("Central do motor sem resposta", texto, P, "motor", acoes = listOf(abrir(PainelObdActivity::class.java, "vigia")))
+            tipo == "sem_adaptador" -> Pilulas.Aviso("Adaptador OBD desligou", texto, P, "bluetooth", acoes = listOf(abrir(PainelObdActivity::class.java, "vigia")))
+            else -> Pilulas.Aviso("Atenção", texto, A, "info")
         }
     }
 

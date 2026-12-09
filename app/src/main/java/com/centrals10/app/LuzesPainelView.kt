@@ -101,78 +101,78 @@ class LuzesPainelView(c: Context) : View(c) {
     }
 
     // ---------- Desenhos (grade 24 x 24) ----------
-    private fun traco(c: Canvas, t: Paint, p: Path) { t.style = Paint.Style.STROKE; c.drawPath(p, t) }
-    private fun cheio(c: Canvas, t: Paint, p: Path) { t.style = Paint.Style.FILL; c.drawPath(p, t) }
+    fun traco(c: Canvas, t: Paint, p: Path) { t.style = Paint.Style.STROKE; c.drawPath(p, t) }
+    fun cheio(c: Canvas, t: Paint, p: Path) { t.style = Paint.Style.FILL; c.drawPath(p, t) }
 
-    private fun setaEsq(c: Canvas, t: Paint, p: Path) {
+    fun setaEsq(c: Canvas, t: Paint, p: Path) {
         p.reset(); p.moveTo(3f, 12f); p.lineTo(11f, 5f); p.lineTo(11f, 9f); p.lineTo(20f, 9f); p.lineTo(20f, 15f)
         p.lineTo(11f, 15f); p.lineTo(11f, 19f); p.close(); cheio(c, t, p)
     }
-    private fun setaDir(c: Canvas, t: Paint, p: Path) {
+    fun setaDir(c: Canvas, t: Paint, p: Path) {
         p.reset(); p.moveTo(21f, 12f); p.lineTo(13f, 5f); p.lineTo(13f, 9f); p.lineTo(4f, 9f); p.lineTo(4f, 15f)
         p.lineTo(13f, 15f); p.lineTo(13f, 19f); p.close(); cheio(c, t, p)
     }
-    private fun lampada(p: Path) {
+    fun lampada(p: Path) {
         p.moveTo(14f, 5f); p.cubicTo(21f, 5f, 21f, 19f, 14f, 19f); p.cubicTo(12.5f, 19f, 12.5f, 5f, 14f, 5f); p.close()
     }
-    private fun farolBaixo(c: Canvas, t: Paint, p: Path) {
+    fun farolBaixo(c: Canvas, t: Paint, p: Path) {
         p.reset(); lampada(p)
         p.moveTo(10f, 8f); p.lineTo(4f, 10f); p.moveTo(10f, 12f); p.lineTo(4f, 14f); p.moveTo(10f, 16f); p.lineTo(4f, 18f)
         traco(c, t, p)
     }
-    private fun farolAlto(c: Canvas, t: Paint, p: Path) {
+    fun farolAlto(c: Canvas, t: Paint, p: Path) {
         p.reset(); lampada(p)
         p.moveTo(10f, 7f); p.lineTo(3f, 7f); p.moveTo(10f, 12f); p.lineTo(3f, 12f); p.moveTo(10f, 17f); p.lineTo(3f, 17f)
         traco(c, t, p)
     }
-    private fun porta(c: Canvas, t: Paint, p: Path) {
+    fun porta(c: Canvas, t: Paint, p: Path) {
         p.reset(); p.addRoundRect(RectF(8f, 3f, 17f, 21f), 3f, 3f, Path.Direction.CW)
         p.moveTo(8f, 9f); p.lineTo(3f, 12.5f); p.moveTo(10f, 7f); p.lineTo(15f, 7f)
         traco(c, t, p)
     }
-    private fun cadeado(c: Canvas, t: Paint, p: Path) {
+    fun cadeado(c: Canvas, t: Paint, p: Path) {
         p.reset(); p.addRoundRect(RectF(5f, 11f, 19f, 21f), 2f, 2f, Path.Direction.CW)
         p.moveTo(8f, 11f); p.lineTo(8f, 7f); p.arcTo(RectF(8f, 3f, 16f, 11f), 180f, 180f); p.lineTo(16f, 11f)
         traco(c, t, p)
     }
-    private fun letraR(c: Canvas, t: Paint, p: Path) {
+    fun letraR(c: Canvas, t: Paint, p: Path) {
         val s = t.style; t.style = Paint.Style.FILL
         val tt = Paint(t).apply { textSize = 19f; textAlign = Paint.Align.CENTER; isFakeBoldText = true }
         c.drawText("R", 12f, 19f, tt); t.style = s
     }
-    private fun freioMao(c: Canvas, t: Paint, p: Path) {
+    fun freioMao(c: Canvas, t: Paint, p: Path) {
         p.reset(); p.addCircle(12f, 12f, 6.5f, Path.Direction.CW)
         p.addArc(RectF(2.5f, 4f, 10f, 20f), 120f, 120f); p.addArc(RectF(14f, 4f, 21.5f, 20f), -60f, 120f)
         traco(c, t, p)
         val tt = Paint(t).apply { style = Paint.Style.FILL; textSize = 9f; textAlign = Paint.Align.CENTER; isFakeBoldText = true }
         c.drawText("P", 12f, 15.2f, tt)
     }
-    private fun cinto(c: Canvas, t: Paint, p: Path) {
+    fun cinto(c: Canvas, t: Paint, p: Path) {
         p.reset(); p.addCircle(10f, 4.5f, 2.2f, Path.Direction.CW)
         p.moveTo(7f, 21f); p.lineTo(7f, 12f); p.quadTo(7f, 8.5f, 10f, 8.5f); p.quadTo(13f, 8.5f, 13f, 12f); p.lineTo(13f, 15f); p.lineTo(17f, 15f); p.lineTo(17f, 21f)
         p.moveTo(14.5f, 8f); p.lineTo(6.5f, 17.5f)
         traco(c, t, p)
     }
-    private fun bateria(c: Canvas, t: Paint, p: Path) {
+    fun bateria(c: Canvas, t: Paint, p: Path) {
         p.reset(); p.addRoundRect(RectF(3f, 7f, 21f, 19f), 1.5f, 1.5f, Path.Direction.CW)
         p.moveTo(7f, 7f); p.lineTo(7f, 5f); p.moveTo(17f, 7f); p.lineTo(17f, 5f)
         p.moveTo(6.5f, 13f); p.lineTo(10f, 13f); p.moveTo(14f, 13f); p.lineTo(17.5f, 13f); p.moveTo(15.75f, 11.25f); p.lineTo(15.75f, 14.75f)
         traco(c, t, p)
     }
-    private fun termometro(c: Canvas, t: Paint, p: Path) {
+    fun termometro(c: Canvas, t: Paint, p: Path) {
         p.reset(); p.moveTo(12f, 3f); p.lineTo(12f, 14f); p.addCircle(12f, 16.5f, 2.5f, Path.Direction.CW)
         p.moveTo(12f, 6f); p.lineTo(15f, 6f); p.moveTo(12f, 9f); p.lineTo(15f, 9f)
         p.moveTo(3f, 21f); var x = 3f
         repeat(4) { p.quadTo(x + 1.125f, 19.5f, x + 2.25f, 21f); p.quadTo(x + 3.375f, 22.5f, x + 4.5f, 21f); x += 4.5f }
         traco(c, t, p)
     }
-    private fun motor(c: Canvas, t: Paint, p: Path) {
+    fun motor(c: Canvas, t: Paint, p: Path) {
         p.reset(); p.moveTo(5f, 9f); p.lineTo(8f, 9f); p.lineTo(8f, 7f); p.lineTo(14f, 7f); p.lineTo(14f, 9f); p.lineTo(17f, 9f)
         p.lineTo(19f, 11f); p.lineTo(21f, 11f); p.lineTo(21f, 16f); p.lineTo(19f, 16f); p.lineTo(17f, 18f); p.lineTo(8f, 18f)
         p.lineTo(5f, 15f); p.close(); p.moveTo(3f, 10f); p.lineTo(3f, 15f)
         traco(c, t, p)
     }
-    private fun bomba(c: Canvas, t: Paint, p: Path) {
+    fun bomba(c: Canvas, t: Paint, p: Path) {
         p.reset(); p.addRoundRect(RectF(4f, 4f, 14f, 21f), 1f, 1f, Path.Direction.CW)
         p.addRect(RectF(6.5f, 7f, 11.5f, 11f), Path.Direction.CW)
         p.moveTo(14f, 9f); p.lineTo(17f, 9f); p.lineTo(17f, 17f); p.quadTo(18.5f, 19f, 20f, 17f); p.lineTo(20f, 8f); p.lineTo(18f, 6f)

@@ -75,10 +75,11 @@ class EscutaActivity : Activity() {
         raiz.addView(bAchar)
         tRede = tv(textoRede(), 15f, apagado, false); raiz.addView(tRede)
 
-        bComecar = botao("2. Começar a gravação guiada") { comecar() }
+        bComecar = botao("2. Começar a gravação guiada") { Escuta.passosAtuais = Escuta.PASSOS; comecar() }
         raiz.addView(bComecar)
         bLivre = botao("3. Gravar andando (pneus)") { comecarLivre() }
         raiz.addView(bLivre)
+        raiz.addView(botao("4. Gravar o seletor 4x4 (2H / 4H / 4L)") { Escuta.passosAtuais = Escuta.PASSOS_4X4; comecar() })
         tPasso = tv("", 30f, Color.rgb(255, 210, 90), true).apply { setPadding(0, px(14), 0, px(14)); gravity = Gravity.CENTER }
         raiz.addView(tPasso)
         val linha = LinearLayout(this)
@@ -159,9 +160,9 @@ class EscutaActivity : Activity() {
     }
 
     private fun mostrarPasso() {
-        if (passo >= Escuta.PASSOS.size) { tPasso.text = "Terminou! Salvando…"; Obd.pararEscuta(); return }
-        val p = Escuta.PASSOS[passo]
-        tPasso.text = "${passo + 1}/${Escuta.PASSOS.size}\n$p"
+        if (passo >= Escuta.passosAtuais.size) { tPasso.text = "Terminou! Salvando…"; Obd.pararEscuta(); return }
+        val p = Escuta.passosAtuais[passo]
+        tPasso.text = "${passo + 1}/${Escuta.passosAtuais.size}\n$p"
         Obd.marcar("pedido: $p")
     }
 
@@ -169,7 +170,7 @@ class EscutaActivity : Activity() {
 
     private fun avancar(como: String) {
         if (passo < 0) return
-        Obd.marcar("$como: ${Escuta.PASSOS[passo]}")
+        Obd.marcar("$como: ${Escuta.passosAtuais[passo]}")
         passo++
         mostrarPasso()
     }

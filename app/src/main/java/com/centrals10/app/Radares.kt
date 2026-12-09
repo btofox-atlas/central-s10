@@ -91,8 +91,9 @@ object Radares {
                 r.limite != null -> "Radar à frente, limite ${r.limite}."
                 else -> "Radar à frente."
             }
-            AvisoTela.mostrar(c, JSONObject().put("appNome", "Radar").put("titulo", "${(d / 10).toInt() * 10} m")
-                .put("texto", texto).put("falar", true))
+            Voz.falar(c, texto)
+            Pilulas.mostrar(c, Pilulas.Aviso("Radar a ${(d / 10).toInt() * 10} m", texto,
+                if (acima) Pilulas.Nivel.PERIGO else Pilulas.Nivel.ATENCAO, "radar", fixo = false, grupo = "radar", segundos = 12))
         }
     }
 

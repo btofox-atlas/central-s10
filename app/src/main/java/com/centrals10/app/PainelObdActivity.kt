@@ -85,7 +85,7 @@ class PainelObdActivity : Activity() {
         conteudo = FrameLayout(this)
         raiz.addView(conteudo, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         setContentView(Barras.afastar(raiz))
-        mostrarPainel()
+        when (intent?.getStringExtra("aba")) { "vigia" -> mostrarVigia(); "codigos" -> mostrarCodigos(); else -> mostrarPainel() }
     }
 
     private val laco = object : Runnable {

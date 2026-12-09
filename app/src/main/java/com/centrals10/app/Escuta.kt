@@ -33,6 +33,16 @@ object Escuta {
         "Fim: deixe tudo parado mais 20 segundos (pressão dos pneus)"
     )
 
+    /** Gravação curta do seletor 4x4 (09/12/2026): o modo engatado aparece na rede da carroceria? */
+    val PASSOS_4X4 = listOf(
+        "Motor ligado, parado, em 2H. Espere uns 10 segundos",
+        "Gire o seletor para 4H (espere a luz do painel parar de piscar)", "Volte para 2H",
+        "Pé na embreagem, PONTO MORTO, parado: gire para 4L (espere a luz firmar)", "Volte para 2H (ainda em ponto morto)",
+        "Gire para 4H de novo", "Volte para 2H",
+        "Fim: deixe parado mais 10 segundos"
+    )
+    @Volatile var passosAtuais: List<String> = PASSOS
+
     private val hex = Regex("^[0-9A-F]+$")
 
     // Comandos do adaptador que só leem ou ajustam o próprio adaptador (nada que mande mensagem para o carro).
