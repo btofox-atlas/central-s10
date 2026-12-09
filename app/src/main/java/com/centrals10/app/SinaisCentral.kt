@@ -73,6 +73,20 @@ object SinaisCentral {
         } ?: "null"
     } catch (e: Exception) { "?($e)" }
 
+    /**
+     * Lanterna do carro acesa? A central (com "farol" ligado nos ajustes) troca o brilho da tela para o noturno
+     * quando o fio da lanterna (ILL) recebe 12 V. null = não dá para saber (brilho de dia = de noite).
+     */
+    fun lanternaAcesa(c: Context): Boolean? {
+        val r = c.contentResolver
+        fun n(k: String) = try { Settings.System.getString(r, k)?.toIntOrNull() } catch (_: Exception) { null }
+        val atual = n("screen_brightness") ?: return null
+        val dia = n("day_screen_brightness") ?: return null
+        val noite = n("night_screen_brightness") ?: return null
+        if (dia == noite) return null
+        return atual == noite
+    }
+
     /** Foto de todos os ajustes agora (para comparar lanterna apagada x acesa). */
     fun foto(c: Context): String = buildString {
         for (u in listOf(Settings.System.CONTENT_URI, Settings.Global.CONTENT_URI, Settings.Secure.CONTENT_URI)) {

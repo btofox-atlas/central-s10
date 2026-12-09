@@ -56,6 +56,7 @@ class InicioActivity : Activity() {
     private lateinit var tRumo: TextView
     private lateinit var tObd: TextView
     private lateinit var tCarro: TextView
+    private var fotoLuzes: FotoLuzesView? = null
     private lateinit var tBateria: TextView
     private lateinit var tMotor: TextView
     private lateinit var tRpm: TextView
@@ -286,9 +287,11 @@ class InicioActivity : Activity() {
         }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         if (!s10) {
             // Outro carro: só a foto (leve para centrais fracas; sem 3D)
-            foto.addView(ImageView(this).apply {
+            // Faróis da foto (frações da imagem 760x548): o da frente e o do canto esquerdo
+            fotoLuzes = FotoLuzesView(this, listOf(floatArrayOf(0.40f, 0.515f, 0.17f), floatArrayOf(0.03f, 0.48f, 0.07f))).apply {
                 setImageResource(R.drawable.carro_tr4); scaleType = ImageView.ScaleType.FIT_CENTER
-            }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(px(10f), px(6f), px(10f), px(6f)) })
+            }
+            foto.addView(fotoLuzes, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(px(10f), px(6f), px(10f), px(6f)) })
             mostrar3dAgora = {}
         } else {
         // S10: camadas do ComfyUI, 3D ou foto (segure o dedo em cima para trocar)
@@ -527,7 +530,10 @@ class InicioActivity : Activity() {
             else -> "⚪ OBD desconectado"
         }
         tObd.setTextColor(if (avisos > 0) Color.rgb(255, 190, 60) else textoApagado)
-        val carro = Carroceria.resumo(Carroceria.estado, System.currentTimeMillis())
+        val lanterna = if (s10) null else SinaisCentral.lanternaAcesa(this)
+        fotoLuzes?.aceso = lanterna == true
+        val carro = if (s10) Carroceria.resumo(Carroceria.estado, System.currentTimeMillis())
+            else if (lanterna == true) "💡 Lanterna acesa" else null
         tCarro.visibility = if (carro == null) View.GONE else View.VISIBLE
         tCarro.text = carro ?: ""
         tCarro.setTextColor(if (Carroceria.estado.portaAberta() != null) Color.rgb(255, 190, 60) else textoApagado)
