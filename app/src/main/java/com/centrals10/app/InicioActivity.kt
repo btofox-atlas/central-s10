@@ -510,7 +510,7 @@ class InicioActivity : Activity() {
                 tVel.text = "--"; tFonteVel.text = "sem GPS"
             } else {
                 val kmh = if (p.hasSpeed()) p.speed * 3.6f else 0f
-                tVel.text = if (kmh < 2f) "0" else "%.0f".format(kmh)
+                tVel.text = if (kmh < 5f) "0" else "%.0f".format(kmh)   // parado o GPS oscila uns 2-4 km/h
                 tFonteVel.text = if (GpsRadio.recebendo) "GPS do celular" else "GPS"
             }
             checarWaze(false)

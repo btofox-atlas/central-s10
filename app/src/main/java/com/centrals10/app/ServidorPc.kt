@@ -62,6 +62,8 @@ object ServidorPc {
                                 .append("  protocolo: ").append(Obd.protocolo).append("  escutando: ").append(Obd.escutando).append('\n')
                             append("ultimo erro: ").append(Obd.ultimoErro ?: "-").append('\n')
                             append("versao: ").append(BuildConfig.VERSION_NAME).append('\n')
+                            append("carro: ").append(Prefs.carro(app)).append("  adaptador: ").append(Prefs.obdNome(app))
+                                .append("  senha usada: ").append(Obd.senhaUsada ?: "-").append("  android: ").append(android.os.Build.VERSION.SDK_INT).append('\n')
                             val e = Carroceria.estado
                             append("carroceria: ").append(Carroceria.resumo(e, System.currentTimeMillis()) ?: "?")
                                 .append("  portas=").append(e.portas.joinToString(",")).append('\n')

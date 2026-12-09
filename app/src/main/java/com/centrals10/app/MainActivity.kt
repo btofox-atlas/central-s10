@@ -190,9 +190,9 @@ class MainActivity : Activity() {
                 Prefs.setAvisosCarro(this, !avisosCarro); montar()
             }
         } else {
-            texto("1. Ligue a chave com o adaptador na tomada OBD.\n2. Toque abaixo, procure \"OBDII\" (ou parecido) e pareie com a senha 1234 (ou 0000).\n" +
-                "3. Volte aqui: o app conecta sozinho em alguns segundos.")
-            botao("🔵  Abrir os ajustes de Bluetooth") {
+            texto("Ligue a chave com o ELM327 na tomada OBD: o app procura o \"OBDII\" e conecta sozinho, sem precisar parear " +
+                "(se o adaptador pedir senha, o app tenta 1234, 0000, 6789, 1111 e 8888).")
+            botao("🔵  Abrir os ajustes de Bluetooth (só se precisar)") {
                 try { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
             }
             pedirBluetooth()

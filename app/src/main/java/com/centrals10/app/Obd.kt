@@ -198,37 +198,98 @@ object Obd {
     private var sock: BluetoothSocket? = null
     private val nomesObd = listOf("obd", "elm", "v-link", "vlink", "car scan", "scan")
 
-    /** O ELM327 clássico precisa estar pareado nos ajustes de Bluetooth do Android (senha 1234 ou 0000). */
+    /** Senhas mais comuns dos ELM327 chineses (o app responde sozinho quando o adaptador pede). */
+    private val senhas = listOf("1234", "0000", "6789", "1111", "8888")
+    @Volatile private var senhaVez = 0
+    @Volatile var senhaUsada: String? = null; private set
+
+    /**
+     * Acha o ELM327 clássico: primeiro entre os pareados; se não tiver, procura em volta (10 s) pelo nome.
+     * Não precisa parear nos ajustes: o app conecta direto e, se o adaptador pedir senha, responde sozinho.
+     */
     private fun procurarClassico(ad: BluetoothAdapter): BluetoothDevice? {
         tentativas++
         val nome = Prefs.obdNome(app).lowercase()
-        val pareados = try { ad.bondedDevices.toList() } catch (_: Exception) { emptyList() }
         fun nomeDe(d: BluetoothDevice) = (try { d.name } catch (_: Exception) { null } ?: "").lowercase()
-        val dev = pareados.firstOrNull { nomeDe(it).contains(nome) }
-            ?: pareados.firstOrNull { d -> nomesObd.any { nomeDe(d).contains(it) } }
-        if (dev == null) estado = "Adaptador não pareado: nos ajustes de Bluetooth da central, pareie o \"OBDII\" (senha 1234). " +
-            "Pareados agora: ${pareados.size}"
+        fun serve(d: BluetoothDevice) = nomeDe(d).let { n -> n.contains(nome) || nomesObd.any { n.contains(it) } }
+        val pareados = try { ad.bondedDevices.toList() } catch (_: Exception) { emptyList() }
+        pareados.firstOrNull { nomeDe(it).contains(nome) }?.let { return it }
+        pareados.firstOrNull { serve(it) }?.let { return it }
+        if (android.os.Build.VERSION.SDK_INT >= 31 &&
+            app.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
+            estado = "Falta a permissão de Bluetooth (dispositivos próximos)"; return null
+        }
+        estado = "Procurando o adaptador \"${Prefs.obdNome(app)}\" em volta… (tentativa $tentativas)"
+        val achou = CountDownLatch(1)
+        var dev: BluetoothDevice? = null
+        var vistos = 0
+        val rec = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: android.content.Intent) {
+                if (i.action != BluetoothDevice.ACTION_FOUND) return
+                @Suppress("DEPRECATION")
+                val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
+                vistos++
+                val n = i.getStringExtra(BluetoothDevice.EXTRA_NAME)?.lowercase() ?: nomeDe(d)
+                if (dev == null && (n.contains(nome) || nomesObd.any { n.contains(it) })) { dev = d; achou.countDown() }
+            }
+        }
+        val filtro = android.content.IntentFilter(BluetoothDevice.ACTION_FOUND)
+        if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(rec, filtro, Context.RECEIVER_EXPORTED) else app.registerReceiver(rec, filtro)
+        try {
+            ad.cancelDiscovery(); ad.startDiscovery()
+            achou.await(12, TimeUnit.SECONDS)
+        } finally {
+            try { ad.cancelDiscovery() } catch (_: Exception) {}
+            try { app.unregisterReceiver(rec) } catch (_: Exception) {}
+        }
+        if (dev == null) estado = "Não achei o adaptador (vi $vistos aparelhos; tentativa $tentativas). Chave ligada e ELM327 na tomada?"
         return dev
     }
 
+    /** O adaptador pediu senha: responde com a da vez (sem precisar digitar nos ajustes). */
+    private val pedidoSenha = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: android.content.Intent) {
+            if (i.action != BluetoothDevice.ACTION_PAIRING_REQUEST) return
+            @Suppress("DEPRECATION")
+            val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
+            val tipo = i.getIntExtra(BluetoothDevice.EXTRA_PAIRING_VARIANT, -1)
+            if (tipo != BluetoothDevice.PAIRING_VARIANT_PIN) return
+            val senha = senhas[senhaVez % senhas.size]
+            try {
+                if (d.setPin(senha.toByteArray())) { senhaUsada = senha; try { abortBroadcast() } catch (_: Exception) {} }
+            } catch (e: Exception) { Log.w(TAG, "senha: $e") }
+        }
+    }
+
     private fun conectarClassico(dev: BluetoothDevice) {
-        estado = "Conectando em ${dev.name ?: "adaptador"}…"
+        val pareado = dev.bondState == BluetoothDevice.BOND_BONDED
+        estado = "Conectando em ${dev.name ?: "adaptador"}" + (if (pareado) "…" else " (sem parear; senha ${senhas[senhaVez % senhas.size]} se pedir)…")
         caiu = false
         try { adaptador()?.cancelDiscovery() } catch (_: Exception) {}
-        // Três jeitos de abrir o canal serial: os clones do ELM327 nem sempre aceitam o primeiro.
-        val jeitos = listOf<() -> BluetoothSocket>(
-            { dev.createRfcommSocketToServiceRecord(SPP) },
-            { dev.createInsecureRfcommSocketToServiceRecord(SPP) },
-            { dev.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType).invoke(dev, 1) as BluetoothSocket },
-        )
+        val filtro = android.content.IntentFilter(BluetoothDevice.ACTION_PAIRING_REQUEST).apply { priority = 1000 }
+        if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(pedidoSenha, filtro, Context.RECEIVER_EXPORTED) else app.registerReceiver(pedidoSenha, filtro)
+        // Jeitos de abrir o canal serial: os clones do ELM327 nem sempre aceitam o primeiro.
+        // Sem parear, começa pelo "inseguro" (muitos clones aceitam sem senha nenhuma).
+        val seguro = { dev.createRfcommSocketToServiceRecord(SPP) }
+        val inseguro = { dev.createInsecureRfcommSocketToServiceRecord(SPP) }
+        val canal1 = { dev.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType).invoke(dev, 1) as BluetoothSocket }
+        val canal1Inseguro = { dev.javaClass.getMethod("createInsecureRfcommSocket", Int::class.javaPrimitiveType).invoke(dev, 1) as BluetoothSocket }
+        val jeitos = if (pareado) listOf(seguro, inseguro, canal1) else listOf(inseguro, canal1Inseguro, seguro, canal1)
         var erro: Exception? = null
         var s: BluetoothSocket? = null
-        for (j in jeitos) {
-            val t = try { j() } catch (e: Exception) { erro = e; continue }
-            try { t.connect(); s = t; break } catch (e: Exception) { erro = e; try { t.close() } catch (_: Exception) {} }
-            Thread.sleep(500)
+        try {
+            for (j in jeitos) {
+                val t = try { j() } catch (e: Exception) { erro = e; continue }
+                try { t.connect(); s = t; break } catch (e: Exception) { erro = e; try { t.close() } catch (_: Exception) {} }
+                Thread.sleep(700)
+            }
+        } finally {
+            try { app.unregisterReceiver(pedidoSenha) } catch (_: Exception) {}
         }
-        if (s == null) throw Exception("o adaptador não aceitou a conexão (${erro?.message ?: "?"}). Ele está na tomada OBD?")
+        if (s == null) {
+            if (!pareado) senhaVez++     // próxima tentativa usa a próxima senha da lista
+            throw Exception("o adaptador não aceitou a conexão (${erro?.message ?: "?"}). Ele está na tomada OBD?")
+        }
         sock = s
         val sk = s
         Thread({
