@@ -57,9 +57,14 @@ object Vigia {
             anotar(c, "tensao_baixa", "Tensão baixa com o motor ligado: %.1f V (alternador não está carregando?)".format(v), true)
         if (v > 15.3)
             anotar(c, "tensao_alta", "Tensão alta: %.1f V (regulador do alternador?)".format(v), true)
+        // Queda brusca: só avisa se a leitura seguinte mostrar o motor ainda ligado
+        // (desligar o motor derruba a tensão de ~14,4 para ~12,6 V: isso é normal).
+        quedaPendente?.let { q -> if (ligado) anotar(c, "tensao_queda", q, true) }
+        quedaPendente = null
         if (firme && vAnterior != null && vAnterior - v > 1.2)
-            anotar(c, "tensao_queda", "Queda brusca de tensão: %.1f V → %.1f V".format(vAnterior, v), true)
+            quedaPendente = "Queda brusca de tensão: %.1f V → %.1f V".format(vAnterior, v)
     }
+    @Volatile private var quedaPendente: String? = null
 
     fun perdeuCarro(c: Context, rpmAntes: Double?) {
         if ((rpmAntes ?: 0.0) > 300)

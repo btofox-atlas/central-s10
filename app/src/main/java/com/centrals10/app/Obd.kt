@@ -636,7 +636,9 @@ object Obd {
                 System.currentTimeMillis() - espiadaFim > 8000) {
                 val limite = System.currentTimeMillis() - 8000
                 val minimo = synchronized(amostrasV) { amostrasV.filter { it.first >= limite }.minOfOrNull { it.second } }
-                if (minimo != null) Vigia.partida(app, minimo)
+                // Só vale se pegou a tensão caindo de verdade (abaixo do repouso). Se o menor valor já é o do
+                // alternador (~14 V), a partida aconteceu entre duas leituras: não avalia.
+                if (minimo != null && minimo < 12.3) Vigia.partida(app, minimo)
             }
             // Motor desligou (chave ainda ligada): confere se ficaram luzes acesas.
             if (rpm != null && rpm < 100 && (rpmAntes ?: 0.0) > 400) Vigia.motorDesligou(app)
