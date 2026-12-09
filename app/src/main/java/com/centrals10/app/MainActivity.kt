@@ -77,6 +77,15 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         montar()
+        if (voltandoDoSom) {
+            voltandoDoSom = false
+            AlertDialog.Builder(this)
+                .setTitle("Configurou o som separado?")
+                .setMessage("O WhatsApp ficou com o dispositivo de áudio \"Telefone\"?")
+                .setPositiveButton("Sim, configurei") { _, _ -> Prefs.setSomSeparadoFeito(this, true); montar() }
+                .setNegativeButton("Ainda não", null)
+                .show()
+        }
         if (obdPendente) { obdPendente = false; buscarObd() }
         procurarAtualizacao(silencioso = true)
         raiz.postDelayed(atualizarStatus, 1000)
@@ -522,7 +531,9 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private var voltandoDoSom = false
     private fun abrirSomSeparado() {
+        voltandoDoSom = true
         val tentativas = listOf(
             Intent().setClassName("com.android.settings", "com.android.settings.Settings\$SeparateAppSoundSettingsActivity"),
             Intent("com.samsung.android.settings.SEPARATE_APP_SOUND"),
