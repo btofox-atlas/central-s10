@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
@@ -40,6 +41,9 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
+        <intent><action android:name="android.media.browse.MediaBrowserService" /></intent>
     </queries>
 
     <application
@@ -138,6 +142,11 @@
             </intent-filter>
         </receiver>
 
+        <activity
+            android:name=".TesteMidiaActivity"
+            android:exported="false"
+            android:label="Teste de microfone e música"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".EscutaActivity"
             android:exported="false"

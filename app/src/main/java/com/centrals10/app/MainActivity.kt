@@ -203,6 +203,7 @@ class MainActivity : Activity() {
         secao(if (s10) "OBD (vLinker)" else "OBD (ELM327 Bluetooth)")
         texto(if (Obd.carroResponde) "🟢 " + Obd.estado else if (Obd.conectado) "🟡 " + Obd.estado else "⚪ " + Obd.estado)
         botao("📊  Abrir o painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
+        if (s10) botao("🎙  Teste: microfone, voz e Spotify") { startActivity(Intent(this, TesteMidiaActivity::class.java)) }
         if (s10) {
             botao("🎧  Modo escuta (portas, luzes, pneus)") { startActivity(Intent(this, EscutaActivity::class.java)) }
             val avisosCarro = Prefs.avisosCarro(this)
