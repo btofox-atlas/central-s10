@@ -11,7 +11,9 @@ import kotlin.math.asin
  * Tem um pequeno desvio de fábrica: "Zerar no plano" guarda o valor do plano.
  */
 object Offroad {
-    private const val G = 9806.0
+    // Calibrado com app de nível no celular (10/12/2026, depois de zerar no plano): o carro mostrava
+    // 6/8/6 graus quando o celular dava 6,7/9,0/7,5 -> o sensor marca ~15% a menos que mm/s².
+    private const val G = 8530.0
     @Volatile private var longF: Double? = null
     @Volatile private var latF: Double? = null
     @Volatile var hora = 0L; private set
