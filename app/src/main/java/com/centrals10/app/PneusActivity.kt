@@ -21,6 +21,7 @@ import android.widget.TextView
  * Bytes (conferidos com o painel em 09/12/2026): b2 = DE, b3 = TE, b4 = DD, b5 = TD, x4 kPa. Os sensores só transmitem andando.
  */
 class PneusActivity : PaginaActivity("pneus") {
+    private val SEM_SINAL_DD = 220
     private val h = Handler(Looper.getMainLooper())
     private lateinit var vista: PneusView
     private lateinit var tInfo: TextView
@@ -67,7 +68,9 @@ class PneusActivity : PaginaActivity("pneus") {
         tIdeal.text = "Ideal: ${ideal()} psi"
         val k = kpa
         // ordem da vista: DE, DD, TE, TD
-        vista.valores = if (k == null) null else listOf(k[0], k[2], k[1], k[3]).map { if (it <= 0 || it >= 700) null else it }
+        // 220 kPa (byte 0x37) parado no DD = sensor sem sinal (o painel mostra "--"; visto em 09 e 10/12/2026)
+        vista.valores = if (k == null) null else listOf(k[0], k[2], k[1], k[3]).mapIndexed { i, v ->
+            if (v <= 0 || v >= 700 || (i == 1 && v == SEM_SINAL_DD)) null else v }
         vista.ideal = ideal()
         vista.invalidate()
         tInfo.text = when {
