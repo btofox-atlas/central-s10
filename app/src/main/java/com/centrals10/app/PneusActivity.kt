@@ -77,14 +77,14 @@ class PneusActivity : PaginaActivity("pneus") {
             k == null -> "Ainda sem leitura. Ande um pouco com o carro."
             else -> {
                 val min = ((agora - hora) / 60_000).toInt()
-                "Última leitura: " + when { min < 1 -> "agora"; min < 60 -> "há $min min"; min < 48 * 60 -> "há ${min / 60} h"; else -> "há ${min / 1440} dias" }
+                "Ouvindo os sensores · última leitura: " + when { min < 1 -> "agora"; min < 60 -> "há $min min"; min < 48 * 60 -> "há ${min / 60} h"; else -> "há ${min / 1440} dias" }
             }
         }
     }
 
-    private val ciclo = object : Runnable { override fun run() { atualizar(); h.postDelayed(this, 2000) } }
+    private val ciclo = object : Runnable { override fun run() { Obd.pneusAte = System.currentTimeMillis() + 6000; atualizar(); h.postDelayed(this, 2000) } }
     override fun onResume() { super.onResume(); h.post(ciclo) }
-    override fun onPause() { h.removeCallbacksAndMessages(null); super.onPause() }
+    override fun onPause() { h.removeCallbacksAndMessages(null); Obd.pneusAte = 0; super.onPause() }
 }
 
 /** Caminhonete vista de cima (frente para cima) com os 4 pneus coloridos e a pressão ao lado de cada um. */

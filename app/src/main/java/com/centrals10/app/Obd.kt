@@ -680,7 +680,9 @@ object Obd {
         // (intervalo no motor, tempo na carroceria)
         val ligado = (rpm ?: 0.0) > 400
         val offroad = System.currentTimeMillis() < offroadAte
+        val pneusTela = System.currentTimeMillis() < pneusAte
         val (cada, dur) = if (offroad) 0L to 2500L                // tela Offroad aberta: carroceria + inclinação
+                          else if (pneusTela) 0L to 20_000L      // tela Pneus aberta: quase só a carroceria (a mensagem dos pneus é rara)
                           else if (vel < 5 && !ligado) 0L to 20_000L  // desligado: quase sempre na carroceria
                           else if (vel < 5) 0L to 7000L          // ligado parado: motor atualiza a cada ~8 s
                           else 4000L to 8000L                    // andando: rotação/velocidade vêm da carroceria também
@@ -713,6 +715,8 @@ object Obd {
     // ================= Inclinação (rede do motor, HS-CAN, só ouvindo) =================
     /** A tela Offroad renova isto enquanto está aberta. */
     @Volatile var offroadAte = 0L
+    /** A tela Pneus renova isto enquanto está aberta: fica ouvindo a carroceria para não perder a mensagem dos pneus. */
+    @Volatile var pneusAte = 0L
 
     /** Ouve a mensagem 1FC (acelerômetro do controle de estabilidade) com filtro no adaptador. */
     private fun espiarInclinacao(dur: Long) {
