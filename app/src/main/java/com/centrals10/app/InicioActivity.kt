@@ -190,6 +190,19 @@ class InicioActivity : Activity() {
         trazerWaze()
     }
 
+    /** Botão "Fechar" do modo Waze: esconde a janela do Waze (como o botão Início), tenta fechar o Waze e volta a tela inteira da S10. */
+    private fun fecharWaze() {
+        TelaDividida.dispensado = true
+        aplicarModoWaze(false)
+        try {
+            startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        } catch (_: Exception) { }
+        h.postDelayed({
+            try { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).killBackgroundProcesses(TelaDividida.PKG_WAZE) } catch (_: Exception) { }
+        }, 1500)
+    }
+
     /** Se o Waze está aberto, traz a janela dele de volta para cima (ao voltar para a tela da S10 ela fica por trás). */
     private fun trazerWaze() {
         if (!modoWaze) return
@@ -487,7 +500,7 @@ class InicioActivity : Activity() {
             Icones.emCima(this, icone, neon, px(30f))
             setOnClickListener { acao() }
         }.also { dockWaze.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(3f), 0, px(3f), 0) }) }
-        botaoWaze("waze", "Waze") { TelaDividida.abrirWaze(this) }
+        botaoWaze("fechar", "Fechar") { fecharWaze() }
         botaoWaze("destino", "Destino") { escolherDestino() }
         botaoWaze("portao", "Portões") { abrirPortoes() }
         tMsgsWaze = botaoWaze("msg", "Msgs") { abrirMensagens() }
