@@ -905,6 +905,8 @@ class InicioActivity : Activity() {
     }
 
     private fun aplicarModoWaze(on: Boolean) {
+        // Saindo do modo Waze: remontar a tela do zero (mover as peças de volta deixava a parte de cima preta no rádio)
+        if (!on && modoWaze) { modoWaze = false; h.post { if (!isFinishing) recreate() }; return }
         modoWaze = on
         // Waze nos 40% de cima; o painel inteiro da S10 embaixo (a S10 3D ocupa o espaço que sobrar)
         col.setPadding(px(24f), if (on) TelaDividida.fundoWaze(this) + px(10f) else px(24f), px(24f), px(if (on) 12f else 20f))
