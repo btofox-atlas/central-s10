@@ -65,6 +65,8 @@ class InicioActivity : Activity() {
     private lateinit var tArtista: TextView
     private lateinit var bPlay: BotaoIcone
     private lateinit var barraM: android.widget.SeekBar
+    private lateinit var linhaTempoM: View
+    private lateinit var linhaBotoesM: LinearLayout
     private lateinit var tPosM: TextView
     private lateinit var tDurM: TextView
     private lateinit var bAleatM: BotaoIcone
@@ -431,8 +433,9 @@ class InicioActivity : Activity() {
             })
         }
         tempos.addView(tPosM); tempos.addView(barraM, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); tempos.addView(tDurM)
-        player.addView(tempos)
+        player.addView(tempos); linhaTempoM = tempos
         val botoes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        linhaBotoesM = botoes
         fun botaoMidia(icone: String, fundoBotao: Int? = null, acao: () -> Unit) =
             BotaoIcone(this, icone, if (fundoBotao != null) fundo else textoClaro, fundoBotao, if (fundoBotao != null) 0.24f else 0.18f).apply {
                 setOnClickListener { acao() }
@@ -898,6 +901,12 @@ class InicioActivity : Activity() {
         // botões: no modo Waze uma fileira só, baixa
         dock.visibility = if (on) View.GONE else View.VISIBLE
         dockWaze.visibility = if (on) View.VISIBLE else View.GONE
+        // Música compacta no modo Waze (sobra só 60% da tela): sem artista e sem barra de tempo, botões mais baixos
+        tArtista.visibility = if (on) View.GONE else View.VISIBLE
+        linhaTempoM.visibility = if (on) View.GONE else View.VISIBLE
+        tMusica.tam(if (on) 22f else 26f)
+        for (k in 0 until linhaBotoesM.childCount) linhaBotoesM.getChildAt(k).layoutParams =
+            LinearLayout.LayoutParams(0, px(if (on) 50f else 64f), 1f)
         // A S10 vai para o lado da hora/velocidade (assim fica grande); fora do modo Waze volta para baixo do topo
         (topo.parent as? ViewGroup)?.removeView(topo)
         (foto.parent as? ViewGroup)?.removeView(foto)
