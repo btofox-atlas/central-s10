@@ -845,6 +845,7 @@ object Obd {
     }
 
     // Candidatos a aceleração/inclinação, velocidade das rodas e volante (controle de estabilidade).
+    @Volatile private var comFiltro = false
     private val REDE_MOTOR_IDS = listOf("0C1", "0C5", "0F1", "1C3", "1C4", "1C6", "1C7", "1C8", "1CC", "1CE",
         "1E5", "1E9", "1F5", "1FC", "214", "2F9", "34A", "348")
 
@@ -856,7 +857,7 @@ object Obd {
         for (c in listOf("ATE0", "ATCSM1", "ATH1", "ATS0", "ATD0", "ATCAF0")) enviar(c)
         if (proto == "31") {
             // Rede do motor tem tráfego demais para o Bluetooth: o próprio adaptador deixa passar só estes IDs.
-            enviar("STFCP")
+            enviar("STFCP"); comFiltro = true
             val ok = REDE_MOTOR_IDS.count { enviar("STFAP $it,7FF").uppercase().contains("OK") }
             s.append("Filtro: ").append(ok).append('/').append(REDE_MOTOR_IDS.size).append(" IDs\n")
         }
@@ -868,7 +869,7 @@ object Obd {
 
     /** Liga o monitor e entrega cada linha. Para em [duracaoMs] ou quando pedirem (pararEscuta). */
     private fun monitorar(duracaoMs: Long?, linha: (Long, String) -> Unit) {
-        var comando = "STMA"
+        var comando = if (comFiltro) "STM" else "STMA"
         var reinicios = 0
         synchronized(trava) { buffer.setLength(0) }
         escrever("$comando\r"); monitorAtivo = true
@@ -903,7 +904,7 @@ object Obd {
                     if (Escuta.quadro(l) != null) vistas++
                     linha(agora, l)
                     // STMA desconhecido: usa o ATMA do ELM.
-                    if (l == "?" && vistas == 0 && comando == "STMA") comando = "ATMA"
+                    if (l == "?" && vistas == 0 && comando.startsWith("STM")) comando = "ATMA"
                 }
                 if (resto.contains('>')) {
                     // O monitor parou sozinho (buffer cheio ou comando recusado): liga de novo.
@@ -941,7 +942,7 @@ object Obd {
 
     /** Volta o adaptador ao normal (rede do motor) depois da escuta. */
     private fun restaurar() {
-        try { enviar("STFCP") } catch (_: Exception) {}
+        comFiltro = false; try { enviar("STFCP") } catch (_: Exception) {}
         iniciarElm()
         rpmHora = System.currentTimeMillis()
     }
