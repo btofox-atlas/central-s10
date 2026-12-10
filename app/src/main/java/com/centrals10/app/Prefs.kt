@@ -114,6 +114,10 @@ object Prefs {
     fun swcanProto(c: Context): String = sp(c).getString("swcan_proto", "") ?: ""
     fun setSwcanProto(c: Context, v: String) = sp(c).edit().putString("swcan_proto", v).apply()
     /** Rádio: como mostrar a S10 na tela inicial: "camadas" (imagens do ComfyUI), "gl" (3D do ComfyUI), "3d" (3D simples) ou "foto". */
+    /** Página da tela inicial em que o usuário estava (inicio | offroad): volta nela ao ligar. */
+    fun paginaInicio(c: Context): String = sp(c).getString("pagina_inicio", "inicio") ?: "inicio"
+    fun setPaginaInicio(c: Context, p: String) = sp(c).edit().putString("pagina_inicio", p).apply()
+
     fun s10Modo(c: Context): String = sp(c).getString("s10_modo", "camadas") ?: "camadas"
     fun setS10Modo(c: Context, v: String) = sp(c).edit().putString("s10_modo", v).apply()
     /** Primeira vez com o 3D novo (ComfyUI): mostra ele uma vez para testar. */

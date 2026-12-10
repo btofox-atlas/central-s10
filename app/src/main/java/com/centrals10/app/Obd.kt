@@ -679,7 +679,9 @@ object Obd {
         val vel = valores["vel"] ?: 0.0
         // (intervalo no motor, tempo na carroceria)
         val ligado = (rpm ?: 0.0) > 400
-        val (cada, dur) = if (vel < 5 && !ligado) 0L to 20_000L  // desligado: quase sempre na carroceria
+        val offroad = System.currentTimeMillis() < offroadAte
+        val (cada, dur) = if (offroad) 0L to 2500L                // tela Offroad aberta: carroceria + inclinação
+                          else if (vel < 5 && !ligado) 0L to 20_000L  // desligado: quase sempre na carroceria
                           else if (vel < 5) 0L to 7000L          // ligado parado: motor atualiza a cada ~8 s
                           else 4000L to 8000L                    // andando: rotação/velocidade vêm da carroceria também
         if (System.currentTimeMillis() - espiadaFim < cada) return
@@ -696,6 +698,7 @@ object Obd {
                     ultimoDado = System.currentTimeMillis()
                 }
             } }
+            if (offroad) espiarInclinacao(2500)
         } finally {
             if (!caiu) {
                 // Volta para a rede do motor. Se não responder, reinicia o adaptador.
@@ -705,6 +708,24 @@ object Obd {
             espiadaFim = System.currentTimeMillis(); rpmHora = espiadaFim
         }
         Vigia.carroceria(app, Carroceria.estado, valores["vel"])
+    }
+
+    // ================= Inclinação (rede do motor, HS-CAN, só ouvindo) =================
+    /** A tela Offroad renova isto enquanto está aberta. */
+    @Volatile var offroadAte = 0L
+
+    /** Ouve a mensagem 1FC (acelerômetro do controle de estabilidade) com filtro no adaptador. */
+    private fun espiarInclinacao(dur: Long) {
+        try {
+            if (!trocarParaCarroceria("31")) return
+            for (c in listOf("ATS0", "ATCAF0", "ATCSM1", "STFCP")) enviar(c)
+            if (!enviar("STFAP 1FC,7FF").uppercase().contains("OK")) return
+            comFiltro = true
+            monitorar(dur) { _, l -> Escuta.quadro(l)?.let { q -> if (q.first == "1FC") Offroad.aplicar(q.second) } }
+        } finally {
+            comFiltro = false
+            if (!caiu) try { enviar("STFCP") } catch (_: Exception) {}
+        }
     }
 
     // ================= Modo escuta (rede da carroceria, SW-CAN/GMLAN) =================

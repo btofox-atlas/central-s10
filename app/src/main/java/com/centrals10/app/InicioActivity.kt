@@ -64,6 +64,17 @@ class InicioActivity : Activity() {
     private lateinit var tMusica: TextView
     private lateinit var tArtista: TextView
     private lateinit var bPlay: TextView
+    private lateinit var barraM: android.widget.SeekBar
+    private lateinit var tPosM: TextView
+    private lateinit var tDurM: TextView
+    private lateinit var bAleatM: TextView
+    private lateinit var bRepetM: TextView
+    private lateinit var bCurtirM: TextView
+    private var arrastandoM = false
+    private var aleatorioM = false
+    private var repetirM = "off"
+    private var curtidaM = false
+    private var uriM: String? = null
     private lateinit var gaveta: View
     private lateinit var gradeApps: GridLayout
     private lateinit var col: LinearLayout
@@ -114,6 +125,8 @@ class InicioActivity : Activity() {
         montar()
         if (Prefs.modo(this) == Prefs.MODO_RADIO) RadioService.iniciar(this)
         pedirPermissoes()
+        // Estava no Offroad quando desligou: volta nele.
+        if (s10 && savedInstanceState == null && Prefs.paginaInicio(this) == "offroad") abrirOffroad(false)
     }
 
     /** Localização (GPS/clima), Bluetooth (adaptador OBD, Android 12+) e notificações (Android 13+). */
@@ -131,6 +144,33 @@ class InicioActivity : Activity() {
         }
         if (android.os.Build.VERSION.SDK_INT >= 33 && falta("android.permission.POST_NOTIFICATIONS")) faltam += "android.permission.POST_NOTIFICATIONS"
         if (faltam.isNotEmpty()) requestPermissions(faltam.toTypedArray(), 1)
+    }
+
+    // ---------- Páginas: deslizar para a esquerda abre o Offroad (só S10, fora do modo Waze) ----------
+    private var areaCarro: View? = null
+    private var gestoNoCarro = false
+    private val gestos by lazy {
+        android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: android.view.MotionEvent): Boolean {
+                // Arrastar em cima da S10 gira o 3D: não conta como trocar de página.
+                gestoNoCarro = areaCarro?.let { v ->
+                    val l = IntArray(2); v.getLocationOnScreen(l)
+                    v.visibility == View.VISIBLE && e.rawX >= l[0] && e.rawX <= l[0] + v.width && e.rawY >= l[1] && e.rawY <= l[1] + v.height
+                } ?: false
+                return false
+            }
+            override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean {
+                val dx = e2.x - (e1?.x ?: return false); val dy = e2.y - e1.y
+                if (!s10 || modoWaze || gestoNoCarro) return false
+                if (dx < -px(90f) && Math.abs(dx) > Math.abs(dy) * 1.5f && Math.abs(vx) > 600) { abrirOffroad(true); return true }
+                return false
+            }
+        })
+    }
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { gestos.onTouchEvent(ev); return super.dispatchTouchEvent(ev) }
+    private fun abrirOffroad(animar: Boolean) {
+        startActivity(Intent(this, OffroadActivity::class.java))
+        if (animar) overridePendingTransition(R.anim.entra_direita, R.anim.sai_esquerda) else overridePendingTransition(0, 0)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -277,6 +317,7 @@ class InicioActivity : Activity() {
 
         // --- A S10 ---
         val foto = FrameLayout(this)
+        areaCarro = foto
         this.foto = foto
         foto.addView(View(this).apply {
             background = GradientDrawable().apply {
@@ -360,23 +401,46 @@ class InicioActivity : Activity() {
         }
         col.addView(cards, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
 
-        // --- Player ---
+        // --- Player (igual ao "tocando agora" da tela Música: barra de tempo, aleatório, repetir, curtir) ---
         val player = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = caixa(); setPadding(px(20f), px(12f), px(12f), px(12f))
+            orientation = LinearLayout.VERTICAL
+            background = caixa(); setPadding(px(20f), px(10f), px(12f), px(4f))
         }
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         tMusica = txt("Nenhuma música tocando", 26f, textoClaro, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         tArtista = txt("", 20f, textoApagado).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         info.addView(tMusica); info.addView(tArtista)
         info.setOnClickListener { abrirMusica() }
-        player.addView(info, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        fun botaoMidia(s: String, acao: () -> Unit) = txt(s, 44f, neon).apply {
-            gravity = Gravity.CENTER; setPadding(px(16f), px(4f), px(16f), px(4f)); setOnClickListener { acao() }
-        }.also { player.addView(it) }
-        botaoMidia("⏮") { Midia.acao("anterior") }
-        bPlay = botaoMidia("▶") { Midia.acao("play") }
-        botaoMidia("⏭") { Midia.acao("proxima") }
+        player.addView(info)
+        val tempos = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        tPosM = txt("0:00", 15f, textoApagado)
+        tDurM = txt("0:00", 15f, textoApagado)
+        barraM = android.widget.SeekBar(this).apply {
+            max = 1000
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: android.widget.SeekBar, p: Int, u: Boolean) {}
+                override fun onStartTrackingTouch(s: android.widget.SeekBar) { arrastandoM = true }
+                override fun onStopTrackingTouch(s: android.widget.SeekBar) {
+                    arrastandoM = false
+                    val d = Midia.duracao; if (d > 0) Midia.controle?.transportControls?.seekTo(d * s.progress / 1000)
+                }
+            })
+        }
+        tempos.addView(tPosM); tempos.addView(barraM, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); tempos.addView(tDurM)
+        player.addView(tempos)
+        val botoes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        fun botaoMidia(s: String, tam: Float, acao: () -> Unit) = txt(s, tam, neon).apply {
+            gravity = Gravity.CENTER; setPadding(0, px(2f), 0, px(2f)); setOnClickListener { acao() }
+        }.also { botoes.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) }
+        bAleatM = botaoMidia("🔀", 30f) { spotify("aleatorio", org.json.JSONObject().put("ligar", !aleatorioM)) }
+        botaoMidia("⏮", 40f) { Midia.acao("anterior") }
+        bPlay = botaoMidia("▶", 44f) { Midia.acao("play") }
+        botaoMidia("⏭", 40f) { Midia.acao("proxima") }
+        bRepetM = botaoMidia("🔁", 30f) {
+            spotify("repetir", org.json.JSONObject().put("modo", when (repetirM) { "off" -> "context"; "context" -> "track"; else -> "off" }))
+        }
+        bCurtirM = botaoMidia("♡", 34f) { uriM?.let { spotify("curtir", org.json.JSONObject().put("uri", it).put("sim", !curtidaM)) } }
+        player.addView(botoes)
         col.addView(player, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(12f) })
 
         // --- Atalhos ---
@@ -677,9 +741,52 @@ class InicioActivity : Activity() {
         Midia.iniciar(this)
         Midia.ouvir(ouvMidia)
         mostrarMusica()
+        tMusica.removeCallbacks(relogioM); tMusica.post(relogioM)
+        estadoSpotify(true)
     }
 
-    private fun desligarMusica() = Midia.pararDeOuvir(ouvMidia)
+    private fun desligarMusica() { Midia.pararDeOuvir(ouvMidia); tMusica.removeCallbacks(relogioM) }
+
+    // Barra de tempo: vem do próprio Spotify do rádio (sem internet), atualizada a cada segundo.
+    private val relogioM = object : Runnable {
+        override fun run() {
+            val d = Midia.duracao
+            if (!arrastandoM) {
+                val p = Midia.posicao
+                barraM.progress = if (d > 0) (p * 1000 / d).toInt() else 0
+                tPosM.text = tempoM(p); tDurM.text = tempoM(d)
+            }
+            tMusica.postDelayed(this, 1000)
+        }
+    }
+    private fun tempoM(ms: Long): String { val s = ms / 1000; return "${s / 60}:${"%02d".format(s % 60)}" }
+
+    // Aleatório / repetir / curtir: pela conta do Spotify (só quando muda a música ou ao tocar num botão).
+    private var estadoSpotifyHora = 0L
+    private fun estadoSpotify(forcar: Boolean = false) {
+        if (!Spotify.logado(this)) { bAleatM.alpha = 0.25f; bRepetM.alpha = 0.25f; bCurtirM.alpha = 0.25f; return }
+        if (!forcar && System.currentTimeMillis() - estadoSpotifyHora < 3000) return
+        estadoSpotifyHora = System.currentTimeMillis()
+        Thread {
+            val r = try { Spotify.comando(this, org.json.JSONObject().put("acao", "estado")) } catch (_: Exception) { null } ?: return@Thread
+            runOnUiThread {
+                aleatorioM = r.optBoolean("aleatorio"); repetirM = r.optString("repetir", "off"); curtidaM = r.optBoolean("curtida")
+                uriM = r.optJSONObject("musica")?.optString("uri")
+                bAleatM.alpha = if (aleatorioM) 1f else 0.35f
+                bRepetM.text = if (repetirM == "track") "🔂" else "🔁"; bRepetM.alpha = if (repetirM == "off") 0.35f else 1f
+                bCurtirM.text = if (curtidaM) "♥" else "♡"; bCurtirM.alpha = 1f
+                bCurtirM.setTextColor(if (curtidaM) Color.rgb(30, 215, 96) else neon)
+            }
+        }.start()
+    }
+
+    private fun spotify(acao: String, m: org.json.JSONObject) {
+        if (!Spotify.logado(this)) { startActivity(Intent(this, SpotifyLoginActivity::class.java)); return }
+        Thread {
+            val erro = try { Spotify.comando(this, m.put("acao", acao)); null } catch (e: Exception) { e.message }
+            runOnUiThread { if (erro != null) aviso(erro) else tMusica.postDelayed({ estadoSpotify(true) }, 500) }
+        }.start()
+    }
 
     private fun mostrarMusica() {
         val c = Midia.controle
@@ -691,6 +798,7 @@ class InicioActivity : Activity() {
         tMusica.text = titulo
         tArtista.text = Midia.artista ?: nomeDoApp(c.packageName)
         bPlay.text = if (Midia.tocando) "⏸" else "▶"
+        if (c.packageName == "com.spotify.music") estadoSpotify()
     }
 
     private fun abrirMusica() {

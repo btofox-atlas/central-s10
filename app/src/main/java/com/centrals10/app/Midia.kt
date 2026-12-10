@@ -60,6 +60,15 @@ object Midia {
     val tocando get() = controle?.playbackState?.state == PlaybackState.STATE_PLAYING
     val titulo get() = controle?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
     val artista get() = controle?.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+    val duracao: Long get() = controle?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+    /** Posição atual da música (o Android dá a última posição + quando foi; aqui soma o tempo passado). */
+    val posicao: Long get() {
+        val s = controle?.playbackState ?: return 0L
+        var p = s.position
+        if (s.state == PlaybackState.STATE_PLAYING && s.lastPositionUpdateTime > 0)
+            p += ((SystemClock.elapsedRealtime() - s.lastPositionUpdateTime) * s.playbackSpeed).toLong()
+        return p.coerceIn(0L, duracao.takeIf { it > 0 } ?: Long.MAX_VALUE)
+    }
 
     fun estado(): JSONObject = JSONObject().apply {
         val c = controle

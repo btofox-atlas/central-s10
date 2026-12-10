@@ -21,6 +21,9 @@ object Carroceria {
         @Volatile var motorCanHora = 0L
         @Volatile var pneus: IntArray? = null      // kPa, ordem a confirmar (DE, DD, TE, TD?)
         @Volatile var pneusHora = 0L
+        @Volatile var tracao: Int? = null          // 0 = 2H, 1 = 4H, 2 = 4L (10264040 b6)
+        @Volatile var tracaoTrocando = false       // luz do 4x4 piscando (10780040 b5)
+        @Volatile var tracaoHora = 0L
         @Volatile var freio: Boolean? = null
         @Volatile var re: Boolean? = null
         @Volatile var setaEsq = false
@@ -73,6 +76,10 @@ object Carroceria {
                 e.rpmCan = ((b[2] shl 8) or b[3]) / 4.0; e.motorCanHora = agora; return true }
             "103D4040" -> { if (b.size < 6) return false               // pneus? 4 valores x 4 kPa (a confirmar)
                 e.pneus = intArrayOf(b[2] * 4, b[3] * 4, b[4] * 4, b[5] * 4); e.pneusHora = agora }
+            // Seletor 4x4 (gravação de 10/12/2026): b6 00 = 2H, 10 = 4H, 20 = 4L. Passa o tempo todo.
+            "10264040" -> { if (b.size < 7) return false
+                e.tracao = when (b[6] and 0x30) { 0x10 -> 1; 0x20 -> 2; else -> 0 }; e.tracaoHora = agora; return true }
+            "10780040" -> { if (b.size < 6) return false; e.tracaoTrocando = b[5] != 0; return true }  // 06 = trocando
             else -> return false
         }
         e.atualizado = agora
