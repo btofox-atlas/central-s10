@@ -41,6 +41,17 @@ object Escuta {
         "Gire para 4H de novo", "Volte para 2H",
         "Fim: deixe parado mais 10 segundos"
     )
+    // Procura sensor de aceleração/inclinação do controle de estabilidade (parado em rampas + acelerar/frear/curva).
+    val PASSOS_INCLINA = listOf(
+        "Parado num lugar PLANO, freio de mão puxado. Espere 10 segundos",
+        "Pare numa SUBIDA com a frente para CIMA, freio de mão. Espere 10 segundos",
+        "Pare numa DESCIDA com a frente para BAIXO, freio de mão. Espere 10 segundos",
+        "Pare com o lado do MOTORISTA mais ALTO (roda no meio-fio ou rua inclinada de lado). Espere 10 segundos",
+        "Pare com o lado do PASSAGEIRO mais ALTO. Espere 10 segundos",
+        "Numa reta segura: acelere bem até uns 40 km/h e FREIE firme até parar",
+        "Faça uma curva fechada devagar para a ESQUERDA e depois para a DIREITA",
+        "Fim: parado no plano, espere 10 segundos"
+    )
     @Volatile var passosAtuais: List<String> = PASSOS
 
     private val hex = Regex("^[0-9A-F]+$")

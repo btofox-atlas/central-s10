@@ -80,6 +80,7 @@ class EscutaActivity : Activity() {
         bLivre = botao("3. Gravar andando (pneus)") { comecarLivre() }
         raiz.addView(bLivre)
         raiz.addView(botao("4. Gravar o seletor 4x4 (2H / 4H / 4L)") { Escuta.passosAtuais = Escuta.PASSOS_4X4; comecar() })
+        raiz.addView(botao("5. Gravar inclinação (rampas, frear, curva)") { Escuta.passosAtuais = Escuta.PASSOS_INCLINA; comecar() })
         tPasso = tv("", 30f, Color.rgb(255, 210, 90), true).apply { setPadding(0, px(14), 0, px(14)); gravity = Gravity.CENTER }
         raiz.addView(tPasso)
         val linha = LinearLayout(this)
