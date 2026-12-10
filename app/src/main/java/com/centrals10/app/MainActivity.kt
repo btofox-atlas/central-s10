@@ -76,7 +76,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        montar()
+        // Na aba Música não remonta (a tela de voz do Google volta para cá e a busca continua na mesma tela).
+        if (!(aba == "musica" && raiz.childCount > 0 && Prefs.modo(this) == Prefs.MODO_CELULAR)) montar()
         if (voltandoDoSom) {
             voltandoDoSom = false
             AlertDialog.Builder(this)
@@ -203,6 +204,9 @@ class MainActivity : Activity() {
         secao(if (s10) "OBD (vLinker)" else "OBD (ELM327 Bluetooth)")
         texto(if (Obd.carroResponde) "🟢 " + Obd.estado else if (Obd.conectado) "🟡 " + Obd.estado else "⚪ " + Obd.estado)
         botao("📊  Abrir o painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
+        botao(if (Spotify.logado(this)) "🎵  Spotify conectado (entrar de novo)" else "🎵  Entrar no Spotify") {
+            startActivity(Intent(this, SpotifyLoginActivity::class.java))
+        }
         if (s10) botao("🎙  Teste: microfone, voz e Spotify") { startActivity(Intent(this, TesteMidiaActivity::class.java)) }
         if (s10) {
             botao("🎧  Modo escuta (portas, luzes, pneus)") { startActivity(Intent(this, EscutaActivity::class.java)) }
@@ -285,7 +289,7 @@ class MainActivity : Activity() {
         raiz.setPadding(E(16f), E(20f), E(16f), E(24f))
         nav.visibility = View.VISIBLE
         montarNav()
-        if (aba == "ajustes") ajustesCelular() else inicioCelular()
+        when (aba) { "ajustes" -> ajustesCelular(); "musica" -> musicaCelular(); else -> inicioCelular() }
     }
 
     private fun montarNav() {
@@ -296,6 +300,7 @@ class MainActivity : Activity() {
             setOnClickListener { if (aba != id) { aba = id; montar() } }
         }.also { nav.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) }
         item("inicio", "⌂", "Início")
+        item("musica", "♫", "Música")
         item("ajustes", "⚙", "Ajustes")
     }
 
@@ -430,6 +435,22 @@ class MainActivity : Activity() {
                 Estilo.T_LEGENDA, Estilo.TEXTO2).apply { setPadding(0, E(6f), 0, 0) })
             add(p)
         }
+    }
+
+    /** Aba Música do celular: a mesma tela do rádio, pedindo ao rádio pelo Wi-Fi. */
+    private fun musicaCelular() {
+        raiz.addView(MusicaView(this, { m ->
+            val r = Rede.enviar(this, JSONObject().put("tipo", "spotify").put("cmd", m))
+            if (!r.optBoolean("ok")) {
+                val e = r.optString("erro")
+                throw Exception(if (e.contains("desconhecido")) "Atualize o Central no rádio para usar a música daqui." else e.ifBlank { "O rádio não respondeu." })
+            }
+            r.optJSONObject("r") ?: JSONObject()
+        }, { cb -> Fala.pedir(this, cb) }, remoto = true))
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!Fala.resultado(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data)
     }
 
     private fun ajustesCelular() {

@@ -48,7 +48,7 @@ object Rede {
     fun mandar(ip: String, msg: JSONObject): JSONObject {
         Socket().use { s ->
             s.connect(InetSocketAddress(ip, PORTA), 2500)
-            s.soTimeout = 5000
+            s.soTimeout = 15000
             val saida = s.getOutputStream().bufferedWriter(Charsets.UTF_8)
             saida.write(msg.toString()); saida.write("\n"); saida.flush()
             val linha = s.getInputStream().bufferedReader(Charsets.UTF_8).readLine()

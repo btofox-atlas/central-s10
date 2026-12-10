@@ -694,7 +694,10 @@ class InicioActivity : Activity() {
     }
 
     private fun abrirMusica() {
-        Midia.controle?.packageName?.let { if (abrirApp(it) != null) return }
+        // Tela de música do Central (Spotify pela conta). Outro app tocando (rádio FM, YouTube…): abre ele.
+        val pkg = Midia.controle?.packageName
+        if (pkg == null || pkg == "com.spotify.music") { startActivity(Intent(this, MusicaActivity::class.java)); return }
+        pkg.let { if (abrirApp(it) != null) return }
         abrirApp("com.spotify.music") ?: aviso("Spotify não está instalado")
     }
 

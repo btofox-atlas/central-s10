@@ -143,6 +143,17 @@
         </receiver>
 
         <activity
+            android:name=".MusicaActivity"
+            android:exported="false"
+            android:label="Música"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".SpotifyLoginActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:label="Entrar no Spotify"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
             android:name=".TesteMidiaActivity"
             android:exported="false"
             android:label="Teste de microfone e música"

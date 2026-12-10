@@ -154,6 +154,11 @@ class RadioService : Service() {
                         if (a.isNotBlank() && a != "estado") { Midia.acao(a); Thread.sleep(400) }
                         resposta.put("ok", true).put("midia", Midia.estado())
                     }
+                    "spotify" -> {
+                        // Celular pedindo algo do Spotify: o rádio faz e devolve.
+                        try { resposta.put("ok", true).put("r", Spotify.comando(this, msg.getJSONObject("cmd"))) }
+                        catch (e: Exception) { resposta.put("ok", false).put("erro", e.message ?: e.toString()) }
+                    }
                     "sync" -> {
                         resposta.put("ok", true).put("midia", Midia.estado()).put("respostas", Mensagens.sync(msg))
                     }
