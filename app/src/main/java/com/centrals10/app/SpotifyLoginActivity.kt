@@ -75,7 +75,7 @@ class SpotifyLoginActivity : Activity() {
             startActivity(Intent(this, SpotifyLoginActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
             raiz.postDelayed({ finish() }, 1500)
         } else {
-            status.setTextColor(Estilo.VERMELHO); status.text = "⚠ $erro"
+            status.setTextColor(Estilo.VERMELHO); status.text = "$erro"
         }
     }
 

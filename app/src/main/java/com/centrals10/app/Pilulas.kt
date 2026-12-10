@@ -60,10 +60,10 @@ object Pilulas {
     /** Tela inicial em modo Waze: devolve a altura do Waze (a pílula vai logo abaixo). */
     @Volatile var topoWaze: (() -> Int?)? = null
 
-    val VERDE = Color.rgb(61, 220, 132); val AMBAR = Color.rgb(245, 184, 61); val VERMELHO = Color.rgb(255, 90, 79)
-    private val FUNDO = Color.rgb(43, 49, 56); private val BOTAO = Color.rgb(58, 66, 75)
-    private val TEXTO = Color.rgb(236, 239, 242); private val TEXTO2 = Color.rgb(164, 173, 182)
-    fun cor(n: Nivel) = when (n) { Nivel.OK -> VERDE; Nivel.ATENCAO -> AMBAR; Nivel.PERIGO -> VERMELHO }
+    val VERDE = Estilo.VERDE; val AMBAR = Estilo.AMBAR; val VERMELHO = Estilo.VERMELHO
+    private val FUNDO = Color.rgb(29, 35, 42); private val BOTAO = Estilo.LINHA
+    private val TEXTO = Estilo.TEXTO; private val TEXTO2 = Estilo.TEXTO2
+    fun cor(n: Nivel) = when (n) { Nivel.OK -> Estilo.AZUL; Nivel.ATENCAO -> AMBAR; Nivel.PERIGO -> VERMELHO }
 
     fun mostrar(c: Context, a: Aviso) = h.post { mostrarJa(c.applicationContext, a) }
 
@@ -112,7 +112,7 @@ object Pilulas {
         if (j.childCount == 0) fecharTudo(c)
     }
 
-    /** Aviso curtinho (ex.: "🔇 Leitura desligada"). */
+    /** Aviso curtinho (ex.: "Leitura desligada"). */
     fun info(c: Context, t: String) = mostrar(c, Aviso(t, "", Nivel.OK, icone = "info", segundos = 3, grupo = "info"))
 
     // ======================= a pílula =======================
@@ -123,10 +123,10 @@ object Pilulas {
         private val avatar = Avatar(c)
         private val tTitulo = TextView(c).apply { textSize = 20f; setTextColor(TEXTO); typeface = Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         private val tQtd = TextView(c).apply {
-            textSize = 13f; setTextColor(Color.rgb(11, 46, 26)); typeface = Typeface.DEFAULT_BOLD; visibility = GONE
-            setPadding(dp(8f), 0, dp(8f), 0); background = GradientDrawable().apply { setColor(VERDE); cornerRadius = dp(10f).toFloat() }
+            textSize = 13f; setTextColor(Estilo.AZUL_ESCURO); typeface = Typeface.DEFAULT_BOLD; visibility = GONE
+            setPadding(dp(8f), 0, dp(8f), 0); background = GradientDrawable().apply { setColor(Estilo.AZUL); cornerRadius = dp(10f).toFloat() }
         }
-        private val tTexto = TextView(c).apply { textSize = 17f; setTextColor(Color.rgb(211, 217, 222)); maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        private val tTexto = TextView(c).apply { textSize = 17f; setTextColor(Estilo.TEXTO2); maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
         private val botoes = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; visibility = GONE }
         private val canto = TextView(c).apply { textSize = 14f; setTextColor(TEXTO2) }
         private val barra = View(c)
@@ -135,7 +135,11 @@ object Pilulas {
 
         init {
             val fundo = GradientDrawable().apply { setColor(FUNDO); cornerRadius = dp(40f).toFloat() }
-            if (a.nivel == Nivel.PERIGO) fundo.setStroke(dp(2f), Color.argb(150, 255, 90, 79))
+            when (a.nivel) {
+                Nivel.PERIGO -> fundo.setStroke(dp(2f), VERMELHO)
+                Nivel.ATENCAO -> fundo.setStroke(dp(2f), AMBAR)
+                else -> fundo.setStroke(dp(1f), Estilo.LINHA)
+            }
             background = fundo
             if (Build.VERSION.SDK_INT >= 21) { elevation = dp(8f).toFloat(); clipToOutline = true }
             val linha = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10f), dp(10f), dp(18f), dp(12f)) }
@@ -157,7 +161,7 @@ object Pilulas {
             setOnLongClickListener {
                 val liga = !Prefs.avisoVoz(c); Prefs.setAvisoVoz(c, liga)
                 if (!liga) { Prefs.setMaosLivres(c, false); Voz.calar() }
-                info(c, if (liga) "🔊 Leitura ligada" else "🔇 Leitura desligada"); true
+                info(c, if (liga) "Leitura ligada" else "Leitura desligada"); true
             }
             preencher()
         }
@@ -179,10 +183,10 @@ object Pilulas {
         }
 
         private fun botao(ac: Acao) = TextView(c).apply {
-            text = ac.rotulo; textSize = 16f; setTextColor(if (ac.principal) Color.rgb(11, 46, 26) else TEXTO)
+            text = ac.rotulo; textSize = 16f; setTextColor(if (ac.principal) Estilo.AZUL_ESCURO else TEXTO)
             if (ac.principal) typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(16f), dp(10f), dp(16f), dp(10f))
-            background = GradientDrawable().apply { setColor(if (ac.principal) VERDE else BOTAO); cornerRadius = dp(22f).toFloat() }
+            background = GradientDrawable().apply { setColor(if (ac.principal) Estilo.AZUL else BOTAO); cornerRadius = dp(22f).toFloat() }
             layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(8f) }
             setOnClickListener { fechar(); try { ac.f() } catch (_: Exception) {} }
         }
@@ -222,7 +226,6 @@ object Pilulas {
         var a: Aviso? = null
         private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val path = Path()
-        private val desenhos = LuzesPainelView(c)
 
         override fun onDraw(cv: Canvas) {
             val a = a ?: return
@@ -242,10 +245,8 @@ object Pilulas {
                 cv.drawText(a.titulo.trim().take(1).uppercase(), cx, cy + r * 0.34f, p)
             } else {
                 p.color = cor(a.nivel); cv.drawCircle(cx, cy, r, p)
-                p.color = Color.rgb(30, 22, 10); p.strokeWidth = 2.2f; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
-                cv.save(); val s = r * 1.15f / 24f
-                cv.translate(cx - 12 * s, cy - 12 * s); cv.scale(s, s)
-                icone(cv, a.icone); cv.restore()
+                val t = r * 1.15f
+                Icones.desenhar(cv, icone(a.icone), cx - t / 2, cy - t / 2, t, if (a.nivel == Nivel.OK) Estilo.AZUL_ESCURO else Color.rgb(30, 22, 10))
             }
             a.selo?.let { s ->
                 val l = r * 0.95f; val x = width - l + r * 0.08f; val y = height - l + r * 0.08f
@@ -255,19 +256,11 @@ object Pilulas {
             }
         }
 
-        private fun icone(cv: Canvas, nome: String) {
-            val d = desenhos; path.reset()
-            when (nome) {
-                "porta" -> d.porta(cv, p, path); "bateria" -> d.bateria(cv, p, path); "motor" -> d.motor(cv, p, path)
-                "seta" -> d.setaEsq(cv, p, path); "farol" -> d.farolBaixo(cv, p, path); "cadeado" -> d.cadeado(cv, p, path)
-                "termometro" -> d.termometro(cv, p, path); "bomba" -> d.bomba(cv, p, path)
-                "baixar" -> { path.moveTo(12f, 4f); path.lineTo(12f, 15f); path.moveTo(7f, 10f); path.lineTo(12f, 15f); path.lineTo(17f, 10f); path.moveTo(5f, 20f); path.lineTo(19f, 20f); d.traco(cv, p, path) }
-                "ok" -> { p.strokeWidth = 2.8f; path.moveTo(5f, 12.5f); path.lineTo(9.5f, 17f); path.lineTo(19f, 7f); d.traco(cv, p, path) }
-                "bluetooth" -> { path.moveTo(7f, 7f); path.lineTo(17f, 17f); path.lineTo(12f, 21f); path.lineTo(12f, 3f); path.lineTo(17f, 7f); path.lineTo(7f, 17f); d.traco(cv, p, path) }
-                "radar" -> { path.addRoundRect(RectF(3f, 8f, 17f, 18f), 2f, 2f, Path.Direction.CW); path.addCircle(10f, 13f, 3f, Path.Direction.CW); path.moveTo(17f, 11f); path.lineTo(21f, 9f); path.lineTo(21f, 17f); path.lineTo(17f, 15f); d.traco(cv, p, path) }
-                "microfone" -> { path.addRoundRect(RectF(9f, 3f, 15f, 14f), 3f, 3f, Path.Direction.CW); path.moveTo(6f, 11f); path.quadTo(6f, 18f, 12f, 18f); path.quadTo(18f, 18f, 18f, 11f); path.moveTo(12f, 18f); path.lineTo(12f, 21f); d.traco(cv, p, path) }
-                else -> { path.addCircle(12f, 12f, 8f, Path.Direction.CW); path.moveTo(12f, 11f); path.lineTo(12f, 16f); d.traco(cv, p, path); cv.drawCircle(12f, 8f, 1.2f, p.apply { style = Paint.Style.FILL }) }
-            }
+        /** Nomes antigos das pílulas -> ícones de Icones.kt. */
+        private fun icone(nome: String) = when (nome) {
+            "motor" -> "injecao"; "seta" -> "setaE"; "farol" -> "baixo"; "cadeado" -> "trava"
+            "termometro" -> "temp"; "bomba" -> "diesel"; "radar" -> "camera"; "microfone" -> "mic"
+            else -> if (Icones.todos.containsKey(nome)) nome else "info"
         }
     }
 }

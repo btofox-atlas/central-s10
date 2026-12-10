@@ -63,13 +63,13 @@ class InicioActivity : Activity() {
     private lateinit var tRpm: TextView
     private lateinit var tMusica: TextView
     private lateinit var tArtista: TextView
-    private lateinit var bPlay: TextView
+    private lateinit var bPlay: BotaoIcone
     private lateinit var barraM: android.widget.SeekBar
     private lateinit var tPosM: TextView
     private lateinit var tDurM: TextView
-    private lateinit var bAleatM: TextView
-    private lateinit var bRepetM: TextView
-    private lateinit var bCurtirM: TextView
+    private lateinit var bAleatM: BotaoIcone
+    private lateinit var bRepetM: BotaoIcone
+    private lateinit var bCurtirM: BotaoIcone
     private var arrastandoM = false
     private var aleatorioM = false
     private var repetirM = "off"
@@ -108,12 +108,12 @@ class InicioActivity : Activity() {
 
     private var ultimaPos: Location? = null
 
-    // ---------- Cores ----------
-    private val fundo = Color.rgb(16, 20, 24)
-    private val neon = Color.rgb(0, 190, 255)
-    private val cartao = Color.rgb(26, 32, 39)
-    private val textoClaro = Color.rgb(230, 238, 245)
-    private val textoApagado = Color.rgb(130, 145, 160)
+    // ---------- Cores (as do painel de instrumentos: Estilo) ----------
+    private val fundo = Estilo.FUNDO
+    private val neon = Estilo.AZUL
+    private val cartao = Estilo.CARTAO
+    private val textoClaro = Estilo.TEXTO
+    private val textoApagado = Estilo.TEXTO2
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -249,8 +249,8 @@ class InicioActivity : Activity() {
         if (negrito) typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
     }
 
-    private fun caixa(cor: Int = cartao, borda: Int = Color.argb(22, 255, 255, 255)) = GradientDrawable().apply {
-        setColor(cor); cornerRadius = px(20f).toFloat(); setStroke(px(1.5f).coerceAtLeast(1), borda)
+    private fun caixa(cor: Int = cartao, borda: Int = Estilo.BORDA) = GradientDrawable().apply {
+        setColor(cor); cornerRadius = px(22f).toFloat(); setStroke(px(1.5f).coerceAtLeast(1), borda)
     }
 
     private fun montar() {
@@ -265,8 +265,9 @@ class InicioActivity : Activity() {
         // Área do Waze (fica atrás da janela dele; só aparece se o Waze fechar)
         avisoWaze = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            background = caixa(Color.rgb(12, 18, 28)); visibility = View.GONE
-            addView(txt("🧭", 64f).apply { gravity = Gravity.CENTER })
+            background = caixa(); visibility = View.GONE
+            addView(ImageView(this@InicioActivity).apply { setImageDrawable(IconeDrawable("waze", neon)) },
+                LinearLayout.LayoutParams(px(72f), px(72f)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = px(8f) })
             addView(txt("Aqui fica o Waze", 30f, textoClaro, true).apply { gravity = Gravity.CENTER })
             addView(txt("Toque aqui para abrir o Waze", 26f, neon, true).apply { gravity = Gravity.CENTER; setPadding(0, px(12f), 0, 0) })
             addView(txt("✕  Não quero o Waze agora: mostrar a S10", 22f, textoApagado).apply {
@@ -295,17 +296,17 @@ class InicioActivity : Activity() {
         esq.addView(tHora); esq.addView(tData); esq.addView(tClima); esq.addView(tObd); esq.addView(tCarro)
         topo.addView(esq, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         val vel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
-        tVel = txt("--", 150f, neon, true).apply { includeFontPadding = false; gravity = Gravity.END }
-        val unid = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-        unid.addView(txt("km/h  ", 30f, textoClaro))
-        tFonteVel = txt("GPS", 20f, textoApagado)
+        tVel = txt("--", 150f, textoClaro, true).apply { includeFontPadding = false; gravity = Gravity.END }
+        val unid = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.BOTTOM }
+        unid.addView(txt("km/h  ", 30f, textoApagado))
+        tFonteVel = txt("GPS", 20f, neon)
         unid.addView(tFonteVel)
         vel.addView(tVel); vel.addView(unid)
         topo.addView(vel)
         // Faixa de avisos (só no modo Waze, logo abaixo da janela dele)
         faixa = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
-            background = caixa(Color.rgb(20, 60, 40), Color.rgb(61, 220, 132)); setPadding(px(16f), px(8f), px(8f), px(8f))
+            background = caixa(Estilo.AZUL_FUNDO, neon); setPadding(px(16f), px(8f), px(8f), px(8f))
         }
         col.addView(faixa, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(8f) })
         col.addView(topo)
@@ -322,7 +323,7 @@ class InicioActivity : Activity() {
         foto.addView(View(this).apply {
             background = GradientDrawable().apply {
                 gradientType = GradientDrawable.RADIAL_GRADIENT
-                colors = intArrayOf(Color.argb(90, 0, 190, 255), Color.TRANSPARENT)
+                colors = intArrayOf(Color.argb(55, 46, 166, 255), Color.TRANSPARENT)
                 gradientRadius = px(330f).toFloat()
             }
             // o brilho some antes da borda (senão vira um quadrado azul quando a área é pequena)
@@ -413,10 +414,13 @@ class InicioActivity : Activity() {
         info.setOnClickListener { abrirMusica() }
         player.addView(info)
         val tempos = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        tPosM = txt("0:00", 15f, textoApagado)
-        tDurM = txt("0:00", 15f, textoApagado)
+        tPosM = txt("0:00", 17f, textoApagado)
+        tDurM = txt("0:00", 17f, textoApagado)
         barraM = android.widget.SeekBar(this).apply {
             max = 1000
+            progressTintList = android.content.res.ColorStateList.valueOf(neon)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Estilo.LINHA)
+            thumbTintList = android.content.res.ColorStateList.valueOf(textoClaro)
             setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: android.widget.SeekBar, p: Int, u: Boolean) {}
                 override fun onStartTrackingTouch(s: android.widget.SeekBar) { arrastandoM = true }
@@ -429,18 +433,19 @@ class InicioActivity : Activity() {
         tempos.addView(tPosM); tempos.addView(barraM, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); tempos.addView(tDurM)
         player.addView(tempos)
         val botoes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        fun botaoMidia(s: String, tam: Float, acao: () -> Unit) = txt(s, tam, neon).apply {
-            gravity = Gravity.CENTER; setPadding(0, px(2f), 0, px(2f)); setOnClickListener { acao() }
-        }.also { botoes.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) }
-        bAleatM = botaoMidia("🔀", 30f) { spotify("aleatorio", org.json.JSONObject().put("ligar", !aleatorioM)) }
-        botaoMidia("⏮", 40f) { Midia.acao("anterior") }
-        bPlay = botaoMidia("▶", 44f) { Midia.acao("play") }
-        botaoMidia("⏭", 40f) { Midia.acao("proxima") }
-        bRepetM = botaoMidia("🔁", 30f) {
+        fun botaoMidia(icone: String, fundoBotao: Int? = null, acao: () -> Unit) =
+            BotaoIcone(this, icone, if (fundoBotao != null) fundo else textoClaro, fundoBotao, if (fundoBotao != null) 0.24f else 0.18f).apply {
+                setOnClickListener { acao() }
+            }.also { botoes.addView(it, LinearLayout.LayoutParams(0, px(64f), 1f)) }
+        bAleatM = botaoMidia("alea") { spotify("aleatorio", org.json.JSONObject().put("ligar", !aleatorioM)) }
+        botaoMidia("ant") { Midia.acao("anterior") }
+        bPlay = botaoMidia("play", textoClaro) { Midia.acao("play") }
+        botaoMidia("prox") { Midia.acao("proxima") }
+        bRepetM = botaoMidia("rep") {
             spotify("repetir", org.json.JSONObject().put("modo", when (repetirM) { "off" -> "context"; "context" -> "track"; else -> "off" }))
         }
-        bCurtirM = botaoMidia("♡", 34f) { uriM?.let { spotify("curtir", org.json.JSONObject().put("uri", it).put("sim", !curtidaM)) } }
-        player.addView(botoes)
+        bCurtirM = botaoMidia("cor") { uriM?.let { spotify("curtir", org.json.JSONObject().put("uri", it).put("sim", !curtidaM)) } }
+        player.addView(botoes, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(2f); bottomMargin = px(6f) })
         col.addView(player, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(12f) })
 
         // --- Atalhos ---
@@ -449,10 +454,11 @@ class InicioActivity : Activity() {
         fun atalho(icone: String, nome: String, acao: () -> Unit): TextView {
             val b = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                background = caixa(Color.rgb(14, 30, 50)); setPadding(0, px(12f), 0, px(12f))
+                background = caixa(); setPadding(0, px(14f), 0, px(12f))
                 setOnClickListener { acao() }
             }
-            b.addView(txt(icone, 36f).apply { gravity = Gravity.CENTER }.also { iconesDock += it })
+            b.addView(ImageView(this).apply { setImageDrawable(IconeDrawable(icone, neon)) }.also { iconesDock += it },
+                LinearLayout.LayoutParams(px(40f), px(40f)).apply { bottomMargin = px(4f) })
             val tn = txt(nome, 22f, textoClaro).apply { gravity = Gravity.CENTER }
             b.addView(tn)
             dock.addView(b, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply {
@@ -460,30 +466,31 @@ class InicioActivity : Activity() {
             })
             return tn
         }
-        atalho("🧭", "Destino") { escolherDestino() }
-        atalho("🗺", if (Navegar.instalado(this, "com.waze")) "Waze" else "Mapa") { Navegar.abrirMapa(this) }
-        if (s10) atalho("🏠", "Portões") { abrirPortoes() }
-        atalho("🎵", "Música") { abrirMusica() }
-        atalho("📊", "Painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
-        atalho("▦", "Apps") { abrirGaveta() }
-        atalho(if (s10) "🚗" else "⚙", if (s10) "Central S10" else "Ajustes") { startActivity(Intent(this, MainActivity::class.java)) }.also { blocosNormais += it.parent as View }
-        tMsgs = atalho("💬", "Mensagens") { abrirMensagens() }
+        atalho("destino", "Destino") { escolherDestino() }
+        atalho("waze", if (Navegar.instalado(this, "com.waze")) "Waze" else "Mapa") { Navegar.abrirMapa(this) }
+        if (s10) atalho("portao", "Portões") { abrirPortoes() }
+        atalho("musica", "Música") { abrirMusica() }
+        atalho("obd", "Painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
+        atalho("apps", "Apps") { abrirGaveta() }
+        atalho(if (s10) "central" else "ajustes", if (s10) "Central S10" else "Ajustes") { startActivity(Intent(this, MainActivity::class.java)) }.also { blocosNormais += it.parent as View }
+        tMsgs = atalho("msg", "Mensagens") { abrirMensagens() }
         col.addView(dock, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
         // Modo Waze: uma fileira só, botões baixos
         dockWaze = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
-        fun botaoWaze(t: String, acao: () -> Unit) = txt(t, 18f, textoClaro).apply {
+        fun botaoWaze(icone: String, t: String, acao: () -> Unit) = txt(t, 18f, textoClaro).apply {
             ellipsize = android.text.TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER; maxLines = 2
-            background = caixa(Color.rgb(14, 30, 50)); setPadding(px(2f), px(8f), px(2f), px(8f))
+            gravity = Gravity.CENTER; maxLines = 1
+            background = caixa(); setPadding(px(2f), px(10f), px(2f), px(8f))
+            Icones.emCima(this, icone, neon, px(30f))
             setOnClickListener { acao() }
         }.also { dockWaze.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(3f), 0, px(3f), 0) }) }
-        botaoWaze("🗺\nWaze") { TelaDividida.abrirWaze(this) }
-        botaoWaze("🧭\nDestino") { escolherDestino() }
-        botaoWaze("🏠\nPortões") { abrirPortoes() }
-        tMsgsWaze = botaoWaze("💬\nMsgs") { abrirMensagens() }
-        botaoWaze("📊\nOBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
-        botaoWaze("🚗\nS10") { startActivity(Intent(this, MainActivity::class.java)) }
-        botaoWaze("▦\nApps") { abrirGaveta() }
+        botaoWaze("waze", "Waze") { TelaDividida.abrirWaze(this) }
+        botaoWaze("destino", "Destino") { escolherDestino() }
+        botaoWaze("portao", "Portões") { abrirPortoes() }
+        tMsgsWaze = botaoWaze("msg", "Msgs") { abrirMensagens() }
+        botaoWaze("obd", "OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
+        botaoWaze("central", "S10") { startActivity(Intent(this, MainActivity::class.java)) }
+        botaoWaze("apps", "Apps") { abrirGaveta() }
         col.addView(dockWaze, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
 
         // --- Gaveta com todos os apps (por cima de tudo) ---
@@ -521,22 +528,22 @@ class InicioActivity : Activity() {
             setOnClickListener { visibility = View.GONE }   // tocar fora fecha
         }
         val cartaoP = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; background = caixa(Color.rgb(12, 18, 28))
+            orientation = LinearLayout.VERTICAL; background = caixa()
             setPadding(px(20f), px(16f), px(20f), px(16f)); isClickable = true
         }
         val cabP = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        cabP.addView(txt("🏠 Portões", 34f, textoClaro, true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        cabP.addView(txt("Portões", 34f, textoClaro, true).apply { Icones.antes(this, "portao", neon) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         cabP.addView(txt("✕", 44f, neon).apply { setPadding(px(20f), 0, px(8f), 0); setOnClickListener { painelPortoes.visibility = View.GONE } })
         cartaoP.addView(cabP)
         areaWidget = FrameLayout(this)
         cartaoP.addView(areaWidget, LinearLayout.LayoutParams(MATCH_PARENT, px(400f)).apply { topMargin = px(10f); bottomMargin = px(10f) })
         val rodP = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         rodP.addView(txt("Abrir o PPA ON", 22f, neon).apply {
-            gravity = Gravity.CENTER; setPadding(0, px(12f), 0, px(12f)); background = caixa(Color.rgb(14, 30, 50))
+            gravity = Gravity.CENTER; setPadding(0, px(12f), 0, px(12f)); background = caixa()
             setOnClickListener { painelPortoes.visibility = View.GONE; abrirPpa() }
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { rightMargin = px(6f) })
         rodP.addView(txt("Trocar o widget", 22f, textoApagado).apply {
-            gravity = Gravity.CENTER; setPadding(0, px(12f), 0, px(12f)); background = caixa(Color.rgb(14, 30, 50))
+            gravity = Gravity.CENTER; setPadding(0, px(12f), 0, px(12f)); background = caixa()
             setOnClickListener { escolherWidget() }
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = px(6f) })
         cartaoP.addView(rodP)
@@ -593,12 +600,19 @@ class InicioActivity : Activity() {
     private fun atualizarObd() {
         val avisos = Vigia.avisosRecentes(this)
         tObd.text = when {
-            avisos > 0 -> "⚠️ Vigia: $avisos aviso(s) nas últimas 24 h"
-            Obd.carroResponde -> "🟢 OBD conectado · vigia ligado"
-            Obd.conectado -> "🟡 OBD: adaptador ok, carro desligado"
-            else -> "⚪ OBD desconectado"
+            avisos > 0 -> "Vigia: $avisos aviso(s) nas últimas 24 h"
+            Obd.carroResponde -> "OBD conectado · vigia ligado"
+            Obd.conectado -> "OBD: adaptador ok, carro desligado"
+            else -> "OBD desconectado"
         }
-        tObd.setTextColor(if (avisos > 0) Color.rgb(255, 190, 60) else textoApagado)
+        val (icObd, corObd) = when {
+            avisos > 0 -> "alerta" to Estilo.AMBAR
+            Obd.carroResponde -> "ponto" to Estilo.VERDE
+            Obd.conectado -> "ponto" to neon
+            else -> "ponto" to Estilo.APAGADO
+        }
+        if (tObd.tag != icObd + corObd) { tObd.tag = icObd + corObd; Icones.antes(tObd, icObd, corObd) }
+        tObd.setTextColor(textoApagado)
         val lanterna = if (s10) null else SinaisCentral.lanternaAcesa(this)
         fotoLuzes?.aceso = lanterna == true
         val agora = System.currentTimeMillis()
@@ -618,10 +632,11 @@ class InicioActivity : Activity() {
                 bateria = bateriaRuim, temperatura = quente, injecao = Obd.luzInjecao == true,
                 combustivel = comb != null && comb < 15)
         }
-        val carro = if (s10) pneusTexto(agora) else if (lanterna == true) "💡 Lanterna acesa" else null
+        val carro = if (s10) pneusTexto(agora) else if (lanterna == true) "Lanterna acesa" else null
         tCarro.visibility = if (carro == null) View.GONE else View.VISIBLE
         tCarro.text = carro ?: ""
-        tCarro.setTextColor(if (Carroceria.estado.portaAberta() != null) Color.rgb(255, 190, 60) else textoApagado)
+        if (!s10 && tCarro.tag != lanterna) { tCarro.tag = lanterna; Icones.antes(tCarro, if (lanterna == true) "lampada" else null, Estilo.VERDE) }
+        tCarro.setTextColor(textoApagado)
         if (s10) {
             val tb = Obd.valor("turbo")
             tRumo.text = if (tb == null) "-- bar" else "%.1f bar".format(tb)
@@ -635,12 +650,12 @@ class InicioActivity : Activity() {
         tBateria.text = if (v == null) "-- V" else "%.1f V".format(v)
         tBateria.setTextColor(when {
             v == null -> textoClaro
-            bateriaRuim || v < 11.8 -> Color.rgb(255, 90, 80)
-            v < 12.2 -> Color.rgb(255, 190, 60)
+            bateriaRuim || v < 11.8 -> Estilo.VERMELHO
+            v < 12.2 -> Estilo.AMBAR
             else -> textoClaro
         })
         tMotor.text = if (t == null) "-- °C" else "%.0f °C".format(t)
-        tMotor.setTextColor(if (quente) Color.rgb(255, 90, 80) else textoClaro)
+        tMotor.setTextColor(if (quente) Estilo.VERMELHO else textoClaro)
         tRpm.text = if (r == null) "--" else "%.0f".format(r)
     }
 
@@ -685,7 +700,7 @@ class InicioActivity : Activity() {
     private val clima = object : Runnable {
         override fun run() {
             val salvo = Prefs.clima(this@InicioActivity)
-            if (salvo != null) tClima.text = salvo
+            if (salvo != null) mostrarClima(salvo)
             val p = ultimaPos ?: ultimaPosicaoConhecida()
             val velho = System.currentTimeMillis() - Prefs.climaHora(this@InicioActivity) > 30 * 60 * 1000L
             if (p != null && (velho || salvo == null)) {
@@ -693,7 +708,7 @@ class InicioActivity : Activity() {
                 Thread {
                     val t = buscarClima(lat, lon) ?: return@Thread
                     Prefs.setClima(this@InicioActivity, t)
-                    runOnUiThread { tClima.text = t }
+                    runOnUiThread { mostrarClima(t) }
                 }.start()
             }
             h.postDelayed(this, if (p == null) 60_000L else 10 * 60 * 1000L)
@@ -717,14 +732,25 @@ class InicioActivity : Activity() {
     } catch (_: Exception) { null }
 
     private fun iconeClima(cod: Int, dia: Boolean) = when (cod) {
-        0 -> if (dia) "☀️" else "🌙"
-        1, 2 -> if (dia) "🌤" else "☁️"
-        3 -> "☁️"
-        45, 48 -> "🌫"
-        in 51..67, in 80..82 -> "🌧"
-        in 71..77, 85, 86 -> "❄️"
-        in 95..99 -> "⛈"
-        else -> "🌡"
+        0 -> if (dia) "sol" else "lua"
+        1, 2 -> if (dia) "solNuvem" else "nuvem"
+        3 -> "nuvem"
+        45, 48 -> "nevoa"
+        in 51..67, in 80..82 -> "chuva"
+        in 71..77, 85, 86 -> "neve"
+        in 95..99 -> "raio"
+        else -> "nuvem"
+    }
+
+    /** "nuvem 22°" -> ícone desenhado + "22°" (aceita também o formato antigo com emoji). */
+    private fun mostrarClima(t: String) {
+        val partes = t.split(" ", limit = 2)
+        val antigos = mapOf("☀️" to "sol", "🌙" to "lua", "🌤" to "solNuvem", "☁️" to "nuvem", "🌫" to "nevoa",
+            "🌧" to "chuva", "❄️" to "neve", "⛈" to "raio", "🌡" to "nuvem")
+        val nome = partes[0].let { antigos[it] ?: it }
+        if (partes.size == 2 && Icones.todos.containsKey(nome)) {
+            tClima.text = partes[1]; Icones.antes(tClima, nome, textoApagado, 1.1f)
+        } else tClima.text = t
     }
 
     // ================= Música =================
@@ -772,10 +798,11 @@ class InicioActivity : Activity() {
             runOnUiThread {
                 aleatorioM = r.optBoolean("aleatorio"); repetirM = r.optString("repetir", "off"); curtidaM = r.optBoolean("curtida")
                 uriM = r.optJSONObject("musica")?.optString("uri")
-                bAleatM.alpha = if (aleatorioM) 1f else 0.35f
-                bRepetM.text = if (repetirM == "track") "🔂" else "🔁"; bRepetM.alpha = if (repetirM == "off") 0.35f else 1f
-                bCurtirM.text = if (curtidaM) "♥" else "♡"; bCurtirM.alpha = 1f
-                bCurtirM.setTextColor(if (curtidaM) Color.rgb(30, 215, 96) else neon)
+                bAleatM.alpha = 1f; bAleatM.cor = if (aleatorioM) neon else textoClaro
+                bRepetM.nome = if (repetirM == "track") "rep1" else "rep"; bRepetM.alpha = 1f
+                bRepetM.cor = if (repetirM == "off") textoClaro else neon
+                bCurtirM.nome = if (curtidaM) "corCheio" else "cor"; bCurtirM.alpha = 1f
+                bCurtirM.cor = if (curtidaM) neon else textoClaro
             }
         }.start()
     }
@@ -792,12 +819,12 @@ class InicioActivity : Activity() {
         val c = Midia.controle
         val titulo = Midia.titulo
         if (c == null || titulo.isNullOrBlank()) {
-            tMusica.text = "Nenhuma música tocando"; tArtista.text = "Toque para abrir o Spotify"; bPlay.text = "▶"
+            tMusica.text = "Nenhuma música tocando"; tArtista.text = "Toque para abrir o Spotify"; bPlay.nome = "play"
             return
         }
         tMusica.text = titulo
         tArtista.text = Midia.artista ?: nomeDoApp(c.packageName)
-        bPlay.text = if (Midia.tocando) "⏸" else "▶"
+        bPlay.nome = if (Midia.tocando) "pausa" else "play"
         if (c.packageName == "com.spotify.music") estadoSpotify()
     }
 
@@ -905,19 +932,20 @@ class InicioActivity : Activity() {
         val app = msg.optString("appNome", "Celular")
         val titulo = msg.optString("titulo")
         val texto = if (Prefs.avisoTexto(this) || msg.optBoolean("falar")) msg.optString("texto") else "Mensagem nova"
-        val icone = when { app == "Radar" -> "📷"; app.contains("Vigia") -> "⚠️"; else -> "💬" }
-        faixa.addView(txt("$icone $titulo: $texto".replace(": :", ":"), 24f, textoClaro).apply {
+        val icone = when { app == "Radar" -> "camera"; app.contains("Vigia") -> "alerta"; else -> "msg" }
+        faixa.addView(txt("$titulo: $texto".replace(": :", ":"), 24f, textoClaro).apply {
             maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+            Icones.antes(this, icone, if (icone == "alerta") Estilo.AMBAR else neon)
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         fun bot(t: String, f: () -> Unit) = faixa.addView(txt(t, 22f, neon).apply {
-            background = caixa(Color.rgb(14, 30, 50)); gravity = Gravity.CENTER; maxLines = 1
+            background = caixa(); gravity = Gravity.CENTER; maxLines = 1
             setPadding(px(14f), px(10f), px(14f), px(10f)); setOnClickListener { f() }
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = px(6f) })
         if (m != null && m.podeResponder) {
-            bot("🚗 Dirigindo") { Mensagens.responder(m, Mensagens.sugestoes()[0]); faixa.visibility = View.GONE }
+            bot("Dirigindo") { Mensagens.responder(m, Mensagens.sugestoes()[0]); faixa.visibility = View.GONE }
             bot("👍") { Mensagens.responder(m, "👍"); faixa.visibility = View.GONE }
         }
-        msg.optJSONObject("destino")?.let { j -> bot("🧭 Ir") { faixa.visibility = View.GONE; Navegar.abrir(this, Destino.deJson(j)) } }
+        msg.optJSONObject("destino")?.let { j -> bot("Ir") { faixa.visibility = View.GONE; Navegar.abrir(this, Destino.deJson(j)) } }
         bot("✕") { faixa.visibility = View.GONE }
         faixa.visibility = View.VISIBLE
         val minha = faixa.getChildAt(0)
@@ -937,8 +965,9 @@ class InicioActivity : Activity() {
         campo.setOnEditorActionListener { _, _, _ -> val t = campo.text.toString().trim(); if (t.isNotBlank()) ir(Destino(t)); true }
         val recentes = Prefs.destinosRecentes(this)
         if (recentes.isNotEmpty()) caixa.addView(txt("Recentes", 22f, textoApagado).apply { setPadding(0, px(16f), 0, px(4f)) })
-        for (d in recentes) caixa.addView(txt("📍 " + d.descricao(), 28f, textoClaro).apply {
+        for (d in recentes) caixa.addView(txt(d.descricao(), 28f, textoClaro).apply {
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            Icones.antes(this, "destino", neon)
             setPadding(0, px(12f), 0, px(12f)); setOnClickListener { ir(d) }
         })
         val b = android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
@@ -956,9 +985,9 @@ class InicioActivity : Activity() {
     private fun atualizarMsgs() {
         val n = Mensagens.naoLidas
         tMsgs.text = if (n > 0) "Mensagens ($n)" else "Mensagens"
-        tMsgs.setTextColor(if (n > 0) Color.rgb(61, 220, 132) else textoClaro)
-        tMsgsWaze.text = if (n > 0) "💬\nMsgs ($n)" else "💬\nMsgs"
-        tMsgsWaze.setTextColor(if (n > 0) Color.rgb(61, 220, 132) else textoClaro)
+        tMsgs.setTextColor(if (n > 0) neon else textoClaro)
+        tMsgsWaze.text = if (n > 0) "Msgs ($n)" else "Msgs"
+        tMsgsWaze.setTextColor(if (n > 0) neon else textoClaro)
         if (painelMsgs.visibility == View.VISIBLE) montarMsgs()
     }
 
@@ -1086,21 +1115,21 @@ class InicioActivity : Activity() {
         listaMsgs.removeAllViews()
         val todas = Mensagens.todas()
         if (todas.isEmpty()) listaMsgs.addView(txt("Nenhuma mensagem ainda. As do WhatsApp aparecem aqui quando o celular está no carro.", 26f, textoApagado))
-        if (!Mensagens.celularPerto) listaMsgs.addView(txt("⚠️ Celular não conectado: respostas só funcionam com ele no carro (Bluetooth) e no Wi-Fi.", 22f, Color.rgb(255, 190, 60)).apply { setPadding(0, 0, 0, px(10f)) })
+        if (!Mensagens.celularPerto) listaMsgs.addView(txt("Celular não conectado: respostas só funcionam com ele no carro (Bluetooth) e no Wi-Fi.", 22f, Estilo.AMBAR).apply { setPadding(0, 0, 0, px(10f)); Icones.antes(this, "alerta", Estilo.AMBAR) })
         for (m in todas) {
             val c = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; background = caixa(); setPadding(px(20f), px(14f), px(20f), px(14f))
             }
-            c.addView(txt("${fmtMsg.format(Date(m.hora))} · ${m.app} · ${m.titulo}", 22f, Color.rgb(61, 220, 132), true))
+            c.addView(txt("${fmtMsg.format(Date(m.hora))} · ${m.app} · ${m.titulo}", 22f, neon, true))
             c.addView(txt(m.texto, 28f, textoClaro).apply { setPadding(0, px(6f), 0, px(6f)) })
             if (m.resposta != null) c.addView(txt("↩ ${m.resposta}  ${m.situacao}", 22f, textoApagado))
             val linhaB = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             fun bot(t: String, f: () -> Unit) = linhaB.addView(txt(t, 22f, neon).apply {
-                background = caixa(Color.rgb(14, 30, 50)); gravity = Gravity.CENTER; maxLines = 2
+                background = caixa(); gravity = Gravity.CENTER; maxLines = 2
                 setPadding(px(12f), px(12f), px(12f), px(12f)); setOnClickListener { f() }
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(4f), px(6f), px(4f), 0) })
             if (m.podeResponder) for (t in Mensagens.sugestoes().take(3)) bot(t) { Mensagens.responder(m, t) }
-            m.destino?.let { d -> bot("🧭 Ir para lá") { painelMsgs.visibility = View.GONE; Navegar.abrir(this, d) } }
+            m.destino?.let { d -> bot("Ir para lá") { painelMsgs.visibility = View.GONE; Navegar.abrir(this, d) } }
             if (linhaB.childCount > 0) c.addView(linhaB)
             listaMsgs.addView(c, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(12f) })
         }

@@ -26,10 +26,10 @@ import android.widget.TextView
 class PainelObdActivity : Activity() {
     private val h = Handler(Looper.getMainLooper())
     private var u = 1f
-    private val neon = Color.rgb(0, 190, 255)
-    private val claro = Color.rgb(230, 238, 245)
-    private val apagado = Color.rgb(130, 145, 160)
-    private val cartao = Color.rgb(16, 24, 38)
+    private val neon = Estilo.AZUL
+    private val claro = Estilo.TEXTO
+    private val apagado = Estilo.TEXTO2
+    private val cartao = Estilo.CARTAO
 
     /** chave, nome, unidade, casas decimais, mínimo e máximo da barra, limite de alerta (ou null) */
     data class Medida(val chave: String, val nome: String, val unid: String, val casas: Int,
@@ -62,7 +62,7 @@ class PainelObdActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(px(24f), px(20f), px(24f), px(16f))
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(10, 22, 40), Color.rgb(8, 12, 20), Color.rgb(4, 6, 10)))
+                intArrayOf(Estilo.CARTAO, Estilo.FUNDO, Estilo.FUNDO))
         }
         val topo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         topo.addView(txt("Painel OBD", 44f, claro, true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -76,10 +76,10 @@ class PainelObdActivity : Activity() {
             gravity = Gravity.CENTER; setPadding(0, px(14f), 0, px(14f)); background = caixa()
             setOnClickListener { acao() }
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(4f), px(12f), px(4f), px(12f)) })
-        aba("📊 Painel") { mostrarPainel() }
-        aba("📈 Gráfico") { mostrarGrafico() }
-        aba("🔍 Códigos") { mostrarCodigos() }
-        aba("🛡 Vigia") { mostrarVigia() }
+        aba("Painel") { mostrarPainel() }
+        aba("Gráfico") { mostrarGrafico() }
+        aba("Códigos") { mostrarCodigos() }
+        aba("Vigia") { mostrarVigia() }
         raiz.addView(abas)
 
         conteudo = FrameLayout(this)
@@ -100,7 +100,7 @@ class PainelObdActivity : Activity() {
     override fun onPause() { h.removeCallbacks(laco); super.onPause() }
 
     private fun textoEstado(): String {
-        val ponto = if (Obd.carroResponde) "🟢" else if (Obd.conectado) "🟡" else "⚪"
+        val ponto = if (Obd.carroResponde) "" else if (Obd.conectado) "" else ""
         return "$ponto ${Obd.estado}" +
             (if (Obd.carroResponde && Obd.protocolo.isNotBlank()) "  ·  protocolo ${Obd.protocolo}" else "") +
             (if (!Obd.carroResponde && Obd.ultimoErro != null) "\nÚltimo erro: ${Obd.ultimoErro}" else "")
@@ -132,9 +132,9 @@ class PainelObdActivity : Activity() {
                 valor.text = if (v == null) "--" else "%.${md.casas}f".format(v)
                 val alerta = v != null && md.alerta != null && v >= md.alerta ||
                     md.chave == "v" && v != null && v < 12.0
-                valor.setTextColor(if (alerta) Color.rgb(255, 90, 80) else claro)
+                valor.setTextColor(if (alerta) Estilo.VERMELHO else claro)
                 barra.fracao = if (v == null) 0f else ((v - md.min) / (md.max - md.min)).toFloat().coerceIn(0f, 1f)
-                barra.cor = if (alerta) Color.rgb(255, 90, 80) else neon
+                barra.cor = if (alerta) Estilo.VERMELHO else neon
                 barra.invalidate()
             }
         }
@@ -185,8 +185,8 @@ class PainelObdActivity : Activity() {
         col.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10f) })
         atualizar += { status.text = textoStatus() }
         val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(txt("🔍  Ler códigos agora", 30f, claro, true).apply {
-            gravity = Gravity.CENTER; background = caixa(Color.rgb(14, 40, 64)); setPadding(0, px(22f), 0, px(22f))
+        col.addView(txt("Ler códigos agora", 30f, claro, true).apply {
+            gravity = Gravity.CENTER; background = caixa(Estilo.AZUL_FUNDO); setPadding(0, px(22f), 0, px(22f))
             setOnClickListener {
                 lista.removeAllViews()
                 lista.addView(txt("Lendo…", 24f, claro))
@@ -205,10 +205,10 @@ class PainelObdActivity : Activity() {
             "central do motor parando de responder, tensão estranha ou código novo. Só observa.", 20f, apagado))
 
         val bateria = txt("", 26f, claro)
-        col.addView(txt("BATERIA", 18f, Color.rgb(61, 220, 132), true).apply { setPadding(0, px(18f), 0, px(4f)) })
+        col.addView(txt("BATERIA", 18f, Estilo.AZUL, true).apply { setPadding(0, px(18f), 0, px(4f)) })
         col.addView(bateria)
 
-        col.addView(txt("O QUE ACONTECEU", 18f, Color.rgb(61, 220, 132), true).apply { setPadding(0, px(18f), 0, px(4f)) })
+        col.addView(txt("O QUE ACONTECEU", 18f, Estilo.AZUL, true).apply { setPadding(0, px(18f), 0, px(4f)) })
         val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(lista)
         col.addView(txt("Limpar a lista", 20f, apagado).apply {
@@ -239,7 +239,7 @@ class PainelObdActivity : Activity() {
         Vigia.partidaMin?.let {
             val quando = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date(Vigia.partidaHora))
             sb.append("\nÚltima partida ($quando): caiu até %.1f V (%s)".format(it, Vigia.avaliarPartida(it).first))
-        } ?: sb.append("\nPartida: ainda não medida. Ligue a chave, espere o OBD conectar (🟢) e dê a partida.")
+        } ?: sb.append("\nPartida: ainda não medida. Ligue a chave, espere o OBD conectar () e dê a partida.")
         sb.append("\n\nReferência: desligado ≥ 12,5 V é bom. Na partida, acima de 10 V é bom; abaixo de 9,6 V a bateria está fraca.")
         return sb.toString()
     }
@@ -247,11 +247,11 @@ class PainelObdActivity : Activity() {
     private fun preencherEventos(lista: LinearLayout) {
         lista.removeAllViews()
         val evs = Vigia.lista(this)
-        if (evs.isEmpty()) { lista.addView(txt("✅ Nada de estranho registrado.", 24f, Color.rgb(61, 220, 132))); return }
+        if (evs.isEmpty()) { lista.addView(txt("Nada de estranho registrado.", 24f, Estilo.VERDE)); return }
         val fmt = java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale("pt", "BR"))
         for (e in evs.take(60)) {
-            lista.addView(txt("${if (e.alerta) "⚠️" else "•"} ${fmt.format(java.util.Date(e.hora))}  ${e.texto}", 21f,
-                if (e.alerta) Color.rgb(255, 190, 60) else claro).apply { setPadding(0, px(6f), 0, px(6f)) })
+            lista.addView(txt("${if (e.alerta) "" else "•"} ${fmt.format(java.util.Date(e.hora))}  ${e.texto}", 21f,
+                if (e.alerta) Estilo.AMBAR else claro).apply { setPadding(0, px(6f), 0, px(6f)) })
         }
     }
 
@@ -259,8 +259,8 @@ class PainelObdActivity : Activity() {
         if (!Obd.carroResponde) return ""
         val sb = StringBuilder()
         sb.append(when (Obd.luzInjecao) {
-            true -> "🔶 A central do motor está mandando a LUZ DE INJEÇÃO ACESA (${Obd.qtdCodigos} código(s))"
-            false -> "✅ A central do motor NÃO está pedindo a luz de injeção"
+            true -> "A central do motor está mandando a LUZ DE INJEÇÃO ACESA (${Obd.qtdCodigos} código(s))"
+            false -> "A central do motor NÃO está pedindo a luz de injeção"
             null -> "A central não informou a luz de injeção"
         })
         Obd.valor("km_limpo")?.let { sb.append("\n• ${"%.0f".format(it)} km desde que os códigos foram apagados") }
@@ -273,18 +273,18 @@ class PainelObdActivity : Activity() {
 
     private fun mostrarLista(lista: LinearLayout, codigos: List<Obd.Codigo>?, erro: String?) {
         lista.removeAllViews()
-        if (codigos == null) { lista.addView(txt("⚠️ " + (erro ?: "Não conseguiu ler"), 24f, claro)); return }
+        if (codigos == null) { lista.addView(txt("" + (erro ?: "Não conseguiu ler"), 24f, claro)); return }
         if (codigos.isEmpty()) {
-            lista.addView(txt("✅ Nenhum código na central do motor.", 28f, Color.rgb(61, 220, 132), true))
+            lista.addView(txt("Nenhum código na central do motor.", 28f, Estilo.VERDE, true))
         }
         for (c in codigos) {
             val cx = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; background = caixa(); setPadding(px(18f), px(14f), px(18f), px(14f))
             }
             val cor = when {
-                ObdDescricao.daRede(c.codigo) -> Color.rgb(255, 190, 60)
+                ObdDescricao.daRede(c.codigo) -> Estilo.AMBAR
                 ObdDescricao.daAnulacao(c.codigo) -> apagado
-                else -> Color.rgb(255, 110, 90)
+                else -> Estilo.VERMELHO
             }
             cx.addView(txt("${c.codigo}   ·   ${c.modulo}, ${c.tipo}", 30f, cor, true))
             cx.addView(txt(ObdDescricao.descricao(c.codigo), 24f, claro))
@@ -304,16 +304,16 @@ class PainelObdActivity : Activity() {
         if (negrito) typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
     }
     private fun caixa(cor: Int = cartao) = GradientDrawable().apply {
-        setColor(cor); cornerRadius = px(20f).toFloat(); setStroke(px(2f).coerceAtLeast(1), Color.argb(70, 0, 190, 255))
+        setColor(cor); cornerRadius = px(20f).toFloat(); setStroke(px(2f).coerceAtLeast(1), Estilo.BORDA)
     }
 
     class Barra(c: Context) : View(c) {
         var fracao = 0f
-        var cor = Color.rgb(0, 190, 255)
+        var cor = Estilo.AZUL
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(cv: Canvas) {
             val r = height / 2f
-            p.color = Color.rgb(30, 40, 55); cv.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, p)
+            p.color = Estilo.LINHA; cv.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, p)
             p.color = cor; cv.drawRoundRect(0f, 0f, width * fracao, height.toFloat(), r, r, p)
         }
     }
@@ -322,9 +322,9 @@ class PainelObdActivity : Activity() {
         var dados = FloatArray(0)
         var min = 0f
         var max = 1f
-        private val linha = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0, 190, 255); strokeWidth = 4f; style = Paint.Style.STROKE }
-        private val grade = Paint().apply { color = Color.rgb(30, 45, 65); strokeWidth = 1f }
-        private val fundo = Paint().apply { color = Color.rgb(12, 18, 30) }
+        private val linha = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Estilo.AZUL; strokeWidth = 4f; style = Paint.Style.STROKE }
+        private val grade = Paint().apply { color = Estilo.LINHA; strokeWidth = 1f }
+        private val fundo = Paint().apply { color = Estilo.CAMPO }
         override fun onDraw(cv: Canvas) {
             cv.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fundo)
             for (i in 1..3) { val y = height * i / 4f; cv.drawLine(0f, y, width.toFloat(), y, grade) }

@@ -58,7 +58,7 @@ object Ditado {
 
     fun temMicrofone(c: Context) = c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-    /** Toque em "🎤 Responder". */
+    /** Toque em "Responder". */
     fun abrir(c: Context, m: Mensagens.Msg) = h.post { comecar(c.applicationContext, m, false) }
 
     /** Mãos livres: o rádio já leu a mensagem; pergunta se quer responder. */
@@ -87,27 +87,27 @@ object Ditado {
         val raiz = FrameLayout(c).apply { setBackgroundColor(Color.argb(170, 5, 8, 10)); setOnClickListener { fechar(c) } }
         val painel = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(c, 20f), dp(c, 18f), dp(c, 20f), dp(c, 20f)); isClickable = true
-            background = GradientDrawable().apply { setColor(Color.rgb(31, 39, 48)); cornerRadius = dp(c, 26f).toFloat() }
+            background = GradientDrawable().apply { setColor(Color.rgb(29, 35, 42)); cornerRadius = dp(c, 26f).toFloat() }
         }
-        tPara = TextView(c).apply { textSize = 15f; setTextColor(Color.rgb(164, 173, 182)) }
+        tPara = TextView(c).apply { textSize = 15f; setTextColor(Estilo.TEXTO2) }
         tPara.text = "Respondendo para ${m.titulo}"
         ondas = Ondas(c)
         tFalado = TextView(c).apply { textSize = 22f; setTextColor(Color.WHITE); minHeight = dp(c, 56f); setPadding(dp(c, 4f), dp(c, 8f), dp(c, 4f), dp(c, 10f)) }
         mic = TextView(c).apply {
-            text = "🎙"; textSize = 30f; gravity = Gravity.CENTER
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Pilulas.VERDE) }
+            text = ""; textSize = 30f; gravity = Gravity.CENTER
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Estilo.AZUL) }
             setOnClickListener { if (fase == Fase.DITANDO) rec?.stopListening() else { fase = Fase.DITANDO; ouvir(c) } }
         }
-        tDica = TextView(c).apply { textSize = 14f; setTextColor(Color.rgb(164, 173, 182)); gravity = Gravity.CENTER; setPadding(0, dp(c, 10f), 0, 0) }
+        tDica = TextView(c).apply { textSize = 14f; setTextColor(Estilo.TEXTO2); gravity = Gravity.CENTER; setPadding(0, dp(c, 10f), 0, 0) }
         botoes = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
         fun bot(t: String, principal: Boolean, f: () -> Unit) = botoes.addView(TextView(c).apply {
             text = t; textSize = 17f; gravity = Gravity.CENTER; setPadding(0, dp(c, 14f), 0, dp(c, 14f))
-            setTextColor(if (principal) Color.rgb(11, 46, 26) else Color.WHITE); if (principal) typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable().apply { setColor(if (principal) Pilulas.VERDE else Color.rgb(58, 66, 75)); cornerRadius = dp(c, 16f).toFloat() }
+            setTextColor(if (principal) Estilo.AZUL_ESCURO else Color.WHITE); if (principal) typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply { setColor(if (principal) Estilo.AZUL else Estilo.LINHA); cornerRadius = dp(c, 16f).toFloat() }
             setOnClickListener { f() }
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, if (principal) 1.3f else 1f).apply { rightMargin = dp(c, 8f) })
         bot("Cancelar", false) { fechar(c) }
-        bot("🎤 Falar de novo", false) { texto = ""; fase = Fase.DITANDO; ouvir(c) }
+        bot("Falar de novo", false) { texto = ""; fase = Fase.DITANDO; ouvir(c) }
         bot("Enviar ✓", true) { enviar(c) }
 
         painel.addView(tPara)
@@ -210,7 +210,7 @@ object Ditado {
 
     /** Barrinhas que mexem com o volume da voz. */
     private class Ondas(c: Context) : View(c) {
-        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Pilulas.VERDE }
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Estilo.AZUL }
         private val alt = FloatArray(14) { 0.15f }
         fun nivel(rms: Float) {
             val v = ((rms + 2f) / 12f).coerceIn(0.08f, 1f)

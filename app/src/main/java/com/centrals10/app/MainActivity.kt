@@ -38,7 +38,7 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(20), dp(20), dp(40))
         }
         nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Color.rgb(22, 27, 33)); visibility = View.GONE
+            orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Estilo.CARTAO); visibility = View.GONE
         }
         val tudo = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setBackgroundColor(Estilo.FUNDO)
@@ -113,15 +113,15 @@ class MainActivity : Activity() {
     private fun telaEscolha() {
         titulo("Central")
         texto("Em qual aparelho este app está instalado?")
-        botao("📱  Este é o CELULAR") { Prefs.setModo(this, Prefs.MODO_CELULAR); montar() }
-        botao("🚗  Este é o RÁDIO (multimídia do carro)") { Prefs.setModo(this, Prefs.MODO_RADIO); montar() }
+        botao("Este é o CELULAR") { Prefs.setModo(this, Prefs.MODO_CELULAR); montar() }
+        botao("Este é o RÁDIO (multimídia do carro)") { Prefs.setModo(this, Prefs.MODO_RADIO); montar() }
     }
 
     // ---------- Rádio ----------
     private fun telaRadio() {
         titulo("Central ${Prefs.nomeCarro(this)} · Rádio")
         val ip = Rede.meuIp()
-        texto(if (ip != null) "✅ Esperando destinos do celular\nIP deste rádio: $ip" else "⚠️ Sem Wi-Fi: conecte o rádio na internet")
+        texto(if (ip != null) "Esperando destinos do celular\nIP deste rádio: $ip" else "Sem Wi-Fi: conecte o rádio na internet")
         val s10 = Prefs.ehS10(this)
 
         secao("Qual é o carro")
@@ -133,7 +133,7 @@ class MainActivity : Activity() {
               else "Outro carro: só os dados do motor pelo OBD (ELM327 Bluetooth). Sem portas, luzes e turbo.")
 
         secao("Tela inicial")
-        botao("🏠  Abrir a tela inicial da ${Prefs.nomeCarro(this)}") { startActivity(Intent(this, InicioActivity::class.java)) }
+        botao("Abrir a tela inicial da ${Prefs.nomeCarro(this)}") { startActivity(Intent(this, InicioActivity::class.java)) }
         botao("Usar como tela inicial do rádio") {
             try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
             catch (_: Exception) { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)) }
@@ -147,9 +147,9 @@ class MainActivity : Activity() {
 
         if (s10) {
         secao("Waze em cima, S10 embaixo")
-        texto("Os destinos (do celular, das mensagens ou do botão 🧭 Destino) abrem o Waze na metade de cima da tela. " +
+        texto("Os destinos (do celular, das mensagens ou do botão Destino) abrem o Waze na metade de cima da tela. " +
             "A tela inicial da S10 se ajusta embaixo. Para fechar o Waze: botão de apps recentes e arrastar o Waze para o lado.")
-        botao("🧭  Abrir o Waze em cima agora") { TelaDividida.abrirWaze(this) }
+        botao("Abrir o Waze em cima agora") { TelaDividida.abrirWaze(this) }
         if (TelaDividida.resultado.isNotBlank()) texto("Último teste: " + TelaDividida.resultado)
         val uso = TelaDividida.temAcessoUso(this)
         botao((if (uso) "✓ " else "") + "Deixar a tela inicial saber quando o Waze fecha (Acesso ao uso)") {
@@ -160,7 +160,7 @@ class MainActivity : Activity() {
         if (!TelaDividida.flutuantePossivel(this)) {
             texto("Para tentar a janela flutuante: toque abaixo, procure e LIGUE \"Ativar janelas de forma livre\" " +
                 "(ou \"Enable freeform windows\") e \"Forçar atividades a serem redimensionáveis\". Depois DESLIGUE e LIGUE o rádio e teste de novo.")
-            botao("⚙  Abrir as opções do desenvolvedor") {
+            botao("Abrir as opções do desenvolvedor") {
                 try { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
                 catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
             }
@@ -202,14 +202,14 @@ class MainActivity : Activity() {
             "Assim o Waze usa o GPS do celular quando ele está no carro, e o do rádio quando não está.")
 
         secao(if (s10) "OBD (vLinker)" else "OBD (ELM327 Bluetooth)")
-        texto(if (Obd.carroResponde) "🟢 " + Obd.estado else if (Obd.conectado) "🟡 " + Obd.estado else "⚪ " + Obd.estado)
-        botao("📊  Abrir o painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
-        botao(if (Spotify.logado(this)) "🎵  Spotify conectado (entrar de novo)" else "🎵  Entrar no Spotify") {
+        texto(if (Obd.carroResponde) Obd.estado else if (Obd.conectado) Obd.estado else Obd.estado)
+        botao("Abrir o painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
+        botao(if (Spotify.logado(this)) "Spotify conectado (entrar de novo)" else "Entrar no Spotify") {
             startActivity(Intent(this, SpotifyLoginActivity::class.java))
         }
-        if (s10) botao("🎙  Teste: microfone, voz e Spotify") { startActivity(Intent(this, TesteMidiaActivity::class.java)) }
+        if (s10) botao("Teste: microfone, voz e Spotify") { startActivity(Intent(this, TesteMidiaActivity::class.java)) }
         if (s10) {
-            botao("🎧  Modo escuta (portas, luzes, pneus)") { startActivity(Intent(this, EscutaActivity::class.java)) }
+            botao("Modo escuta (portas, luzes, pneus)") { startActivity(Intent(this, EscutaActivity::class.java)) }
             val avisosCarro = Prefs.avisosCarro(this)
             botao("Avisos do carro (porta aberta andando, seta esquecida, luzes acesas): " + if (avisosCarro) "SIM" else "NÃO") {
                 Prefs.setAvisosCarro(this, !avisosCarro); montar()
@@ -217,7 +217,7 @@ class MainActivity : Activity() {
         } else {
             texto("Ligue a chave com o ELM327 na tomada OBD: o app procura o \"OBDII\" e conecta sozinho, sem precisar parear " +
                 "(se o adaptador pedir senha, o app tenta 1234, 0000, 6789, 1111 e 8888).")
-            botao("🔵  Abrir os ajustes de Bluetooth (só se precisar)") {
+            botao("Abrir os ajustes de Bluetooth (só se precisar)") {
                 try { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
             }
             pedirBluetooth()
@@ -267,15 +267,15 @@ class MainActivity : Activity() {
         texto("Ligue o vLinker na tomada OBD com a chave ligada e toque abaixo. " +
             "Mostra se o Android do rádio enxerga o adaptador (só procura, não mexe no carro).")
         obdSaida = texto(obdTexto)
-        botao("🔎  Procurar adaptador OBD (15 s)") { buscarObd() }
+        botao("Procurar adaptador OBD (15 s)") { buscarObd() }
         }
 
         rodape()
     }
 
     private fun textoGpsRadio(): String = when {
-        GpsRadio.erro != null -> "⚠️ " + GpsRadio.erro
-        GpsRadio.recebendo -> "📡 Usando o GPS do celular (precisão %.0f m)".format(GpsRadio.ultimaPrecisao)
+        GpsRadio.erro != null -> "" + GpsRadio.erro
+        GpsRadio.recebendo -> "Usando o GPS do celular (precisão %.0f m)".format(GpsRadio.ultimaPrecisao)
         else -> "Usando o GPS do próprio rádio (celular não está mandando)"
     }
 
@@ -294,14 +294,15 @@ class MainActivity : Activity() {
 
     private fun montarNav() {
         nav.removeAllViews()
-        fun item(id: String, icone: String, nome: String) = Estilo.texto(this, "$icone\n$nome", Estilo.T_LEGENDA,
-            if (aba == id) Estilo.VERDE else Estilo.TEXTO2, aba == id).apply {
+        fun item(id: String, icone: String, nome: String) = Estilo.texto(this, nome, 13f,
+            if (aba == id) Estilo.AZUL else Estilo.TEXTO2, aba == id).apply {
             gravity = Gravity.CENTER; setPadding(0, E(8f), 0, E(8f)); minHeight = E(56f)
+            Icones.emCima(this, icone, if (aba == id) Estilo.AZUL else Estilo.TEXTO2, E(26f))
             setOnClickListener { if (aba != id) { aba = id; montar() } }
         }.also { nav.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) }
-        item("inicio", "⌂", "Início")
-        item("musica", "♫", "Música")
-        item("ajustes", "⚙", "Ajustes")
+        item("inicio", "casa", "Início")
+        item("musica", "musica", "Música")
+        item("ajustes", "ajustes", "Ajustes")
     }
 
     private fun passosFaltando(): List<Pair<String, () -> Unit>> {
@@ -330,8 +331,8 @@ class MainActivity : Activity() {
         raiz.addView(Estilo.texto(this, "Central ${Prefs.nomeCarro(this)}", Estilo.T_TITULO, Estilo.TEXTO, true).apply { setPadding(0, 0, 0, E(12f)) })
 
         versaoNova?.let { v ->
-            add(Estilo.cartao(this, borda = Estilo.VERDE).apply {
-                addView(Estilo.linha(this@MainActivity, "Versão nova: ${v.nome}", "Toque para atualizar", "⬇", Estilo.VERDE) { atualizar(v) })
+            add(Estilo.cartao(this, borda = Estilo.AZUL).apply {
+                addView(Estilo.linha(this@MainActivity, "Versão nova: ${v.nome}", "Toque para atualizar", "›", Estilo.AZUL) { atualizar(v) })
             })
         }
 
@@ -409,10 +410,11 @@ class MainActivity : Activity() {
                     (if (j.optBoolean("tocando")) "Tocando" else "Pausado") + j.optString("artista").let { if (it.isBlank()) "" else " · $it" }
             }) { r -> tTit.text = r.substringBefore('|').ifBlank { "Música do rádio" }; tArt.text = r.substringAfter('|') }
         }
-        fun icone(s: String, tam: Float, acao: String) = Estilo.texto(this, s, tam, Estilo.TEXTO).apply {
-            gravity = Gravity.CENTER; minWidth = E(48f); minHeight = E(48f); setOnClickListener { midia(acao) }
-        }.also { linhaM.addView(it) }
-        icone("⏮", 20f, "anterior"); icone("⏯", 24f, "play"); icone("⏭", 20f, "proxima")
+        fun icone(nome: String, acao: String, fundoBotao: Int? = null) =
+            BotaoIcone(this, nome, if (fundoBotao != null) Estilo.FUNDO else Estilo.TEXTO, fundoBotao, if (fundoBotao != null) 0.26f else 0.22f).apply {
+                setOnClickListener { midia(acao) }
+            }.also { linhaM.addView(it, LinearLayout.LayoutParams(E(50f), E(50f))) }
+        icone("ant", "anterior"); icone("play", "play", Estilo.TEXTO); icone("prox", "proxima")
         m.addView(linhaM)
         add(m)
         midia("estado")
@@ -421,7 +423,7 @@ class MainActivity : Activity() {
         val faltam = passosFaltando()
         if (faltam.isNotEmpty()) {
             val total = 5 + (if (ehSamsung() && !Prefs.somSeparadoFeito(this)) 1 else 0) + (if (ehSamsung() && Prefs.somSeparadoFeito(this)) 1 else 0)
-            val p = Estilo.cartao(this, borda = Color.argb(120, 245, 184, 61))
+            val p = Estilo.cartao(this, borda = Estilo.AMBAR)
             val cab = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             cab.addView(Estilo.texto(this, "Primeiros passos", Estilo.T_SUB, Estilo.TEXTO, true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             cab.addView(Estilo.texto(this, "${total - faltam.size} de $total", Estilo.T_CORPO, Estilo.AMBAR))
@@ -535,7 +537,7 @@ class MainActivity : Activity() {
         val v = versaoNova
         grupo("APP",
             *listOfNotNull(
-                v?.let { Estilo.linha(this, "Atualizar para ${it.nome}", null, "⬇", Estilo.VERDE) { atualizar(it) } },
+                v?.let { Estilo.linha(this, "Atualizar para ${it.nome}", null, "›", Estilo.AZUL) { atualizar(it) } },
                 Estilo.linha(this, "Procurar atualização", null, "›") { stApp.text = "Procurando…"; procurarAtualizacao(false, stApp) },
                 stApp,
                 Estilo.chave(this, "Receber versões de teste", "Versões novas antes de serem liberadas para todos", Prefs.canalTeste(this)) {
@@ -642,7 +644,7 @@ class MainActivity : Activity() {
         when {
             codigo == 4 && ok -> escolherCarro()
             codigo == 5 && ok -> obdPendente = true   // procura depois que a tela voltar (onResume)
-            codigo == 5 -> obdTexto = "⚠️ Sem a permissão de localização/Bluetooth o Android não deixa procurar."
+            codigo == 5 -> obdTexto = "Sem a permissão de localização/Bluetooth o Android não deixa procurar."
             else -> montar()
         }
     }
@@ -667,7 +669,7 @@ class MainActivity : Activity() {
         secao("App")
         val v = versaoNova
         if (v != null) {
-            botao("⬇  Atualizar para ${v.nome}") { atualizar(v) }
+            botao("Atualizar para ${v.nome}") { atualizar(v) }
         }
         val st = texto("Versão ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})" +
             if (!Atualizador.configurado) "\nAtualização automática ainda não configurada" else "")
@@ -703,7 +705,7 @@ class MainActivity : Activity() {
 
     private fun emSegundoPlano(trabalho: () -> String, fim: (String) -> Unit) {
         Thread {
-            val r = try { trabalho() } catch (e: Exception) { "⚠️ " + (e.message ?: e.toString()) }
+            val r = try { trabalho() } catch (e: Exception) { "" + (e.message ?: e.toString()) }
             runOnUiThread { if (!isFinishing) fim(r) }
         }.start()
     }
@@ -722,7 +724,7 @@ class MainActivity : Activity() {
     }.also { raiz.addView(it) }
 
     private fun texto(t: String) = TextView(this).apply {
-        text = t; textSize = 17f; setTextColor(Color.rgb(220, 225, 230)); setPadding(0, dp(4), 0, dp(8))
+        text = t; textSize = 17f; setTextColor(Estilo.TEXTO); setPadding(0, dp(4), 0, dp(8))
     }.also { raiz.addView(it) }
 
     private fun botao(t: String, acao: () -> Unit) = Button(this).apply {

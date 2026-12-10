@@ -16,30 +16,36 @@ import android.widget.Switch
 import android.widget.TextView
 
 /**
- * Kit visual comum (celular e ajustes da central): poucas cores, 4 tamanhos de texto, grade de 8 dp.
- * Verde = ação e "está OK"; âmbar = atenção; vermelho = erro. Toque mínimo de 48 dp.
+ * Kit visual comum (rádio, celular e ajustes): cores do painel de instrumentos da S10, 4 tamanhos de texto,
+ * grade de 8 dp. Azul = única cor de destaque e ação; âmbar = atenção; vermelho = só perigo;
+ * verde = só luz acesa / "está OK". Toque mínimo de 48 dp. Sem laranja.
  */
 object Estilo {
-    val FUNDO = Color.rgb(16, 20, 24)
-    val CARTAO = Color.rgb(26, 32, 39)
-    val CAMPO = Color.rgb(35, 43, 51)
-    val BORDA = Color.argb(22, 255, 255, 255)
-    val TEXTO = Color.rgb(230, 234, 238)
-    val TEXTO2 = Color.rgb(138, 148, 158)
-    val VERDE = Color.rgb(61, 220, 132)
-    val VERDE_ESCURO = Color.rgb(11, 46, 26)
-    val AMBAR = Color.rgb(245, 184, 61)
-    val VERMELHO = Color.rgb(255, 90, 79)
+    val FUNDO = Color.rgb(10, 12, 15)
+    val CARTAO = Color.rgb(20, 24, 29)
+    val CAMPO = Color.rgb(13, 16, 20)
+    val LINHA = Color.rgb(38, 44, 52)
+    val BORDA = Color.argb(18, 255, 255, 255)
+    val TEXTO = Color.rgb(243, 245, 247)
+    val TEXTO2 = Color.rgb(180, 189, 198)
+    val APAGADO = Color.rgb(125, 135, 146)
+    val AZUL = Color.rgb(46, 166, 255)
+    val AZUL_ESCURO = Color.rgb(4, 18, 31)
+    val AZUL_FUNDO = Color.rgb(22, 34, 46)
+    val VERDE = Color.rgb(53, 208, 127)
+    val AMBAR = Color.rgb(255, 176, 32)
+    val VERMELHO = Color.rgb(255, 46, 46)
+    val VERMELHO_FUNDO = Color.rgb(58, 13, 15)
 
     // Tamanhos de texto (sp): título, subtítulo, corpo, legenda
     const val T_TITULO = 24f
     const val T_SUB = 17f
     const val T_CORPO = 15f
-    const val T_LEGENDA = 12.5f
+    const val T_LEGENDA = 15f
 
     fun dp(c: Context, v: Float) = (v * c.resources.displayMetrics.density).toInt()
 
-    fun fundoCartao(c: Context, cor: Int = CARTAO, raio: Float = 14f, borda: Int = BORDA) = GradientDrawable().apply {
+    fun fundoCartao(c: Context, cor: Int = CARTAO, raio: Float = 18f, borda: Int = BORDA) = GradientDrawable().apply {
         setColor(cor); cornerRadius = dp(c, raio).toFloat(); setStroke(dp(c, 1f).coerceAtLeast(1), borda)
     }
 
@@ -63,11 +69,11 @@ object Estilo {
 
     fun lpCartao(c: Context) = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(c, 12f) }
 
-    /** Botão principal (um por tela): verde cheio. */
-    fun botaoPrincipal(c: Context, t: String, acao: () -> Unit) = texto(c, t, T_SUB, VERDE_ESCURO, true).apply {
+    /** Botão principal (um por tela): azul cheio. */
+    fun botaoPrincipal(c: Context, t: String, acao: () -> Unit) = texto(c, t, T_SUB, AZUL_ESCURO, true).apply {
         gravity = Gravity.CENTER; minHeight = dp(c, 48f)
         setPadding(dp(c, 16f), dp(c, 12f), dp(c, 16f), dp(c, 12f))
-        background = toque(c, fundoCartao(c, VERDE, 10f, VERDE), 10f)
+        background = toque(c, fundoCartao(c, AZUL, 14f, AZUL), 14f)
         setOnClickListener { acao() }
     }
 
@@ -75,7 +81,7 @@ object Estilo {
     fun botao(c: Context, t: String, acao: () -> Unit) = texto(c, t, T_CORPO, TEXTO).apply {
         gravity = Gravity.CENTER; minHeight = dp(c, 48f)
         setPadding(dp(c, 14f), dp(c, 10f), dp(c, 14f), dp(c, 10f))
-        background = toque(c, fundoCartao(c, CAMPO, 10f, Color.argb(40, 255, 255, 255)), 10f)
+        background = toque(c, fundoCartao(c, LINHA, 14f, LINHA), 14f)
         setOnClickListener { acao() }
     }
 
@@ -105,8 +111,8 @@ object Estilo {
             addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             val s = Switch(c).apply {
                 isChecked = ligado
-                thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(VERDE, Color.rgb(180, 186, 192)))
-                trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Color.argb(110, 61, 220, 132), Color.argb(70, 255, 255, 255)))
+                thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(AZUL, Color.rgb(180, 186, 192)))
+                trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Color.argb(110, 46, 166, 255), Color.argb(70, 255, 255, 255)))
                 setOnCheckedChangeListener { _, v -> mudou(v) }
             }
             addView(s)
@@ -117,7 +123,7 @@ object Estilo {
     fun chip(c: Context, t: String, acao: () -> Unit) = texto(c, t, T_LEGENDA + 0.5f, TEXTO).apply {
         maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(c, 200f)
         setPadding(dp(c, 12f), dp(c, 8f), dp(c, 12f), dp(c, 8f))
-        background = toque(c, fundoCartao(c, CAMPO, 18f, CAMPO), 18f)
+        background = toque(c, fundoCartao(c, AZUL_FUNDO, 18f, AZUL_FUNDO), 18f)
         setOnClickListener { acao() }
     }
 

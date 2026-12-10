@@ -53,9 +53,9 @@ object AvisoTela {
 
         val acoes = ArrayList<Pilulas.Acao>()
         if (m != null && m.podeResponder) {
-            acoes += Pilulas.Acao("🎤 Responder", true) { Ditado.abrir(c, m) }
+            acoes += Pilulas.Acao("Responder", true) { Ditado.abrir(c, m) }
         }
-        if (destino != null) acoes += Pilulas.Acao("📍 Ir para lá") {
+        if (destino != null) acoes += Pilulas.Acao("Ir para lá") {
             Prefs.setUltimoDestino(c, destino.paraJson().toString())
             try { Navegar.abrir(c, destino) } catch (_: Exception) {}
         }
@@ -78,12 +78,12 @@ object AvisoTela {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(14), dp(18), dp(10))
             background = GradientDrawable().apply {
-                setColor(Color.argb(240, 22, 30, 38)); cornerRadius = dp(16).toFloat()
-                setStroke(dp(2), Color.rgb(61, 220, 132))
+                setColor(Color.argb(245, 29, 35, 42)); cornerRadius = dp(16).toFloat()
+                setStroke(dp(2), Estilo.AZUL)
             }
         }
         caixa.addView(TextView(c).apply {
-            text = "$app · $titulo"; textSize = 20f; setTextColor(Color.rgb(61, 220, 132))
+            text = "$app · $titulo"; textSize = 20f; setTextColor(Estilo.AZUL)
             typeface = Typeface.DEFAULT_BOLD; maxLines = 2
         })
         caixa.addView(TextView(c).apply {
@@ -93,7 +93,7 @@ object AvisoTela {
         if (m != null && m.podeResponder) {
             // respostas rápidas (o celular manda pelo WhatsApp)
             val resp = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
-            val st = TextView(c).apply { textSize = 16f; setTextColor(Color.rgb(255, 200, 80)) }
+            val st = TextView(c).apply { textSize = 16f; setTextColor(Estilo.AMBAR) }
             for (t in Mensagens.sugestoes().take(3)) {
                 resp.addView(Button(c).apply {
                     text = t; textSize = 15f; isAllCaps = false; maxLines = 2
@@ -110,7 +110,7 @@ object AvisoTela {
         val botoes = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
         if (destino != null) {
             botoes.addView(Button(c).apply {
-                text = "🧭  Ir para lá"; textSize = 20f; isAllCaps = false
+                text = "Ir para lá"; textSize = 20f; isAllCaps = false
                 setOnClickListener {
                     fechar(c)
                     Prefs.setUltimoDestino(c, destino.paraJson().toString())

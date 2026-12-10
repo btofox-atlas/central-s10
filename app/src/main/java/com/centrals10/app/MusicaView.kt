@@ -36,15 +36,20 @@ class MusicaView(
     private val tTitulo = Estilo.texto(c, "…", Estilo.T_TITULO, Estilo.TEXTO, true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     private val tArtista = Estilo.texto(c, "", Estilo.T_SUB, Estilo.TEXTO2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     private val tAparelho = Estilo.texto(c, "", Estilo.T_LEGENDA, Estilo.TEXTO2)
-    private val barra = SeekBar(c).apply { max = 1000 }
+    private val barra = SeekBar(c).apply {
+        max = 1000
+        progressTintList = android.content.res.ColorStateList.valueOf(Estilo.AZUL)
+        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Estilo.LINHA)
+        thumbTintList = android.content.res.ColorStateList.valueOf(Estilo.TEXTO)
+    }
     private val tPos = Estilo.texto(c, "0:00", Estilo.T_LEGENDA, Estilo.TEXTO2)
     private val tDur = Estilo.texto(c, "0:00", Estilo.T_LEGENDA, Estilo.TEXTO2)
-    private val bPlay = icone("▶", 34f) { if (tocando) cmd("pause") else cmd("play") }
-    private val bAleat = icone("🔀", 22f) { cmd("aleatorio", JSONObject().put("ligar", !aleatorio)) }
-    private val bRepet = icone("🔁", 22f) {
+    private val bPlay = icone("play", Estilo.TEXTO) { if (tocando) cmd("pause") else cmd("play") }
+    private val bAleat = icone("alea") { cmd("aleatorio", JSONObject().put("ligar", !aleatorio)) }
+    private val bRepet = icone("rep") {
         cmd("repetir", JSONObject().put("modo", when (repetir) { "off" -> "context"; "context" -> "track"; else -> "off" }))
     }
-    private val bCurtir = icone("♡", 26f) { uriAtual?.let { cmd("curtir", JSONObject().put("uri", it).put("sim", !curtida)) } }
+    private val bCurtir = icone("cor") { uriAtual?.let { cmd("curtir", JSONObject().put("uri", it).put("sim", !curtida)) } }
     private val status = Estilo.texto(c, "", Estilo.T_CORPO, Estilo.AMBAR).apply { visibility = GONE }
     private val abas = LinearLayout(c).apply { orientation = HORIZONTAL }
     private val lista = LinearLayout(c).apply { orientation = VERTICAL }
@@ -92,9 +97,9 @@ class MusicaView(
         tempos.addView(tPos, LayoutParams(0, WRAP_CONTENT, 1f)); tempos.addView(tDur)
         cartaoTocando.addView(tempos)
         val botoes = LinearLayout(c).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER }
-        val lp = { LayoutParams(0, WRAP_CONTENT, 1f) }
-        botoes.addView(bAleat, lp()); botoes.addView(icone("⏮", 28f) { cmd("anterior") }, lp())
-        botoes.addView(bPlay, lp()); botoes.addView(icone("⏭", 28f) { cmd("proxima") }, lp())
+        val lp = { LayoutParams(0, E(60f), 1f) }
+        botoes.addView(bAleat, lp()); botoes.addView(icone("ant") { cmd("anterior") }, lp())
+        botoes.addView(bPlay, lp()); botoes.addView(icone("prox") { cmd("proxima") }, lp())
         botoes.addView(bRepet, lp()); botoes.addView(bCurtir, lp())
         cartaoTocando.addView(botoes, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = E(4f) })
         cartaoTocando.addView(tAparelho)
@@ -169,20 +174,21 @@ class MusicaView(
         tArtista.text = m?.optString("a") ?: "Escolha uma playlist abaixo"
         dur = m?.optLong("dur") ?: 0; pos = r.optLong("pos"); posHora = System.currentTimeMillis()
         tDur.text = tempo(dur); if (!arrastando) { tPos.text = tempo(pos); barra.progress = if (dur > 0) (pos * 1000 / dur).toInt() else 0 }
-        bPlay.text = if (tocando) "⏸" else "▶"
-        bAleat.alpha = if (aleatorio) 1f else 0.35f
-        bRepet.text = if (repetir == "track") "🔂" else "🔁"; bRepet.alpha = if (repetir == "off") 0.35f else 1f
-        bCurtir.text = if (curtida) "♥" else "♡"; bCurtir.setTextColor(if (curtida) Color.rgb(30, 215, 96) else Estilo.TEXTO)
+        bPlay.nome = if (tocando) "pausa" else "play"
+        bAleat.cor = if (aleatorio) Estilo.AZUL else Estilo.TEXTO
+        bRepet.nome = if (repetir == "track") "rep1" else "rep"; bRepet.cor = if (repetir == "off") Estilo.TEXTO else Estilo.AZUL
+        bCurtir.nome = if (curtida) "corCheio" else "cor"; bCurtir.cor = if (curtida) Estilo.AZUL else Estilo.TEXTO
         tAparelho.text = r.optString("aparelho").let { if (it.isBlank()) "" else "Tocando em: $it" }
     }
 
     // ---------- abas ----------
     private fun montarAbas() {
         abas.removeAllViews()
-        for ((id, nome) in listOf("fila" to "A seguir", "playlists" to "Playlists", "buscar" to "🎤 Buscar")) {
-            abas.addView(Estilo.texto(context, nome, Estilo.T_CORPO, if (aba == id) Estilo.VERDE_ESCURO else Estilo.TEXTO, true).apply {
+        for ((id, nome) in listOf("fila" to "A seguir", "playlists" to "Playlists", "buscar" to "Buscar")) {
+            abas.addView(Estilo.texto(context, nome, Estilo.T_CORPO, if (aba == id) Estilo.AZUL_ESCURO else Estilo.TEXTO, true).apply {
+                if (id == "buscar") Icones.antes(this, "mic", if (aba == id) Estilo.AZUL_ESCURO else Estilo.TEXTO)
                 gravity = Gravity.CENTER; minHeight = E(48f)
-                background = Estilo.fundoCartao(context, if (aba == id) Estilo.VERDE else Estilo.CAMPO, 24f)
+                background = Estilo.fundoCartao(context, if (aba == id) Estilo.AZUL else Estilo.LINHA, 24f, Color.TRANSPARENT)
                 setOnClickListener { abrirAba(id) }
             }, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = E(6f) })
         }
@@ -210,13 +216,13 @@ class MusicaView(
 
     private fun abrirPlaylist(p: JSONObject) {
         lista.removeAllViews()
-        lista.addView(Estilo.texto(context, "‹ Playlists", Estilo.T_CORPO, Estilo.VERDE, true).apply {
+        lista.addView(Estilo.texto(context, "‹ Playlists", Estilo.T_CORPO, Estilo.AZUL, true).apply {
             minHeight = E(44f); gravity = Gravity.CENTER_VERTICAL; setOnClickListener { abrirAba("playlists") } })
         lista.addView(Estilo.texto(context, p.optString("nome"), Estilo.T_SUB, Estilo.TEXTO, true))
         val bs = LinearLayout(context).apply { orientation = HORIZONTAL }
-        bs.addView(Estilo.botaoPrincipal(context, "▶ Tocar") { cmd("tocar", JSONObject().put("contexto", p.optString("uri")).put("aleatorio", false)) },
+        bs.addView(Estilo.botaoPrincipal(context, "Tocar") { cmd("tocar", JSONObject().put("contexto", p.optString("uri")).put("aleatorio", false)) },
             LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = E(8f) })
-        bs.addView(Estilo.botao(context, "🔀 Aleatório") { cmd("tocar", JSONObject().put("contexto", p.optString("uri")).put("aleatorio", true)) },
+        bs.addView(Estilo.botao(context, "Aleatório") { cmd("tocar", JSONObject().put("contexto", p.optString("uri")).put("aleatorio", true)) },
             LayoutParams(0, WRAP_CONTENT, 1f))
         lista.addView(bs, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = E(8f); bottomMargin = E(8f) })
         val musicas = LinearLayout(context).apply { orientation = VERTICAL }
@@ -242,18 +248,18 @@ class MusicaView(
             if (a == EditorInfo.IME_ACTION_SEARCH || e?.keyCode == KeyEvent.KEYCODE_ENTER) { buscar(v.text.toString()); true } else false
         }
         linha.addView(campo, LayoutParams(0, WRAP_CONTENT, 1f))
-        linha.addView(icone("🎤", 30f) {
+        linha.addView(icone("mic", fundoBotao = null) {
             pedirVoz { frase -> campo.setText(frase); mostrarResultados(JSONObject().put("acao", "voz").put("q", frase), resultados) }
         })
         lista.addView(linha)
-        lista.addView(Estilo.texto(context, "Toque no 🎤 e fale: \"tocar Legião Urbana\" ou \"tocar a playlist Viagem\".",
+        lista.addView(Estilo.texto(context, "Toque no microfone e fale: \"tocar Legião Urbana\" ou \"tocar a playlist Viagem\".",
             Estilo.T_LEGENDA, Estilo.TEXTO2).apply { setPadding(0, E(6f), 0, E(8f)) })
         lista.addView(resultados)
     }
 
     private fun mostrarResultados(m: JSONObject, destino: LinearLayout) {
         carregar(m, destino) { r ->
-            r.optString("tocou").takeIf { it.isNotBlank() }?.let { mostrarStatus("▶ Tocando: $it", Estilo.VERDE); h.postDelayed({ atualizar() }, 800) }
+            r.optString("tocou").takeIf { it.isNotBlank() }?.let { mostrarStatus("Tocando: $it", Estilo.AZUL); h.postDelayed({ atualizar() }, 800) }
             fun secao(t: String) = destino.addView(Estilo.texto(context, t, Estilo.T_LEGENDA, Estilo.TEXTO2, true).apply { setPadding(0, E(10f), 0, E(4f)) })
             r.optJSONArray("artistas")?.takeIf { it.length() > 0 }?.let { a ->
                 secao("ARTISTAS")
@@ -281,7 +287,7 @@ class MusicaView(
         destino.addView(esperando)
         emFundo(m) { r, e ->
             destino.removeView(esperando)
-            if (e != null) { destino.addView(Estilo.texto(context, "⚠ $e", Estilo.T_CORPO, Estilo.AMBAR)); return@emFundo }
+            if (e != null) { destino.addView(Estilo.texto(context, e, Estilo.T_CORPO, Estilo.AMBAR).apply { Icones.antes(this, "alerta", Estilo.AMBAR) }); return@emFundo }
             if (r?.optBoolean("logado", true) == false) { mostrar(r); return@emFundo }
             fim(r ?: JSONObject())
         }
@@ -289,14 +295,17 @@ class MusicaView(
 
     private fun vazio(t: String) = lista.addView(Estilo.texto(context, t, Estilo.T_CORPO, Estilo.TEXTO2).apply { setPadding(0, E(8f), 0, 0) })
 
-    private fun item(titulo: String, legenda: String, direita: String = "▶", destino: LinearLayout = lista, acao: () -> Unit) {
+    private fun item(titulo: String, legenda: String, direita: String = "›", destino: LinearLayout = lista, acao: () -> Unit) {
         if (destino.childCount > 0 && destino.getChildAt(destino.childCount - 1).tag == "item") destino.addView(Estilo.divisor(context), Estilo.lpDivisor(context))
         destino.addView(Estilo.linha(context, titulo, legenda.ifBlank { null }, direita, Estilo.TEXTO2, acao).apply { tag = "item" })
     }
 
-    private fun icone(s: String, tam: Float, acao: () -> Unit) = Estilo.texto(context, s, tam, Estilo.TEXTO).apply {
-        gravity = Gravity.CENTER; minWidth = E(48f); minHeight = E(56f); setOnClickListener { acao() }
-    }
+    /** Botão de ícone; com [fundoBotao] vira círculo cheio (play/pausa branco com ícone escuro). */
+    private fun icone(nome: String, fundoBotao: Int? = null, acao: () -> Unit) =
+        BotaoIcone(context, nome, if (fundoBotao != null) Estilo.FUNDO else Estilo.TEXTO, fundoBotao, if (fundoBotao != null) 0.24f else 0.2f).apply {
+            minimumWidth = E(52f); minimumHeight = E(56f); setOnClickListener { acao() }
+            layoutParams = LayoutParams(E(56f), E(56f))
+        }
 
     private fun mostrarStatus(t: String, cor: Int) { status.text = t; status.setTextColor(cor); status.visibility = VISIBLE }
     private fun esconderStatus() { status.visibility = GONE }
