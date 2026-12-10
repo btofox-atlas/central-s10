@@ -45,6 +45,7 @@ class RadioService : Service() {
         Midia.iniciar(this)
         Radares.iniciar(this)
         Obd.iniciar(this)
+        Viagem.iniciar(this)
         ServidorPc.iniciar(this)
         try { SinaisCentral.iniciar(this) } catch (_: Exception) {}
         principal.postDelayed(verificarAtualizacao, 60_000L)    // 1 min depois de ligar

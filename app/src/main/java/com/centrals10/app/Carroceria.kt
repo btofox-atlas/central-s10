@@ -21,6 +21,7 @@ object Carroceria {
         @Volatile var motorCanHora = 0L
         @Volatile var pneus: IntArray? = null      // kPa, ordem a confirmar (DE, DD, TE, TD?)
         @Volatile var pneusHora = 0L
+        @Volatile var odometro: Double? = null     // km (106C0040 b1-3 / 64; conferido com o painel 133.278 km em 10/12/2026)
         @Volatile var tracao: Int? = null          // 0 = 2H, 1 = 4H, 2 = 4L (10264040 b6)
         @Volatile var tracaoTrocando = false       // luz do 4x4 piscando (10780040 b5)
         @Volatile var tracaoHora = 0L
@@ -79,6 +80,8 @@ object Carroceria {
             // Seletor 4x4 (gravação de 10/12/2026): b6 00 = 2H, 10 = 4H, 20 = 4L. Passa o tempo todo.
             "10264040" -> { if (b.size < 7) return false
                 e.tracao = when (b[6] and 0x30) { 0x10 -> 1; 0x20 -> 2; else -> 0 }; e.tracaoHora = agora; return true }
+            "106C0040" -> { if (b.size < 4) return false
+                e.odometro = ((b[1] shl 16) or (b[2] shl 8) or b[3]) / 64.0; return true }
             "10780040" -> { if (b.size < 6) return false; e.tracaoTrocando = b[5] != 0; return true }  // 06 = trocando
             else -> return false
         }

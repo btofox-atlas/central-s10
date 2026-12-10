@@ -150,6 +150,16 @@
             android:screenOrientation="unspecified"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
+            android:name=".ViagemActivity"
+            android:exported="false"
+            android:label="Viagem"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".PneusActivity"
+            android:exported="false"
+            android:label="Pneus"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
             android:name=".MusicaActivity"
             android:exported="false"
             android:label="Música"

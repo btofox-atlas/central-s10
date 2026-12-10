@@ -39,7 +39,7 @@ import kotlin.math.sin
  * (imagens paradas), seletor 4x4 (2H/4H/4L, "engatando"), bússola pelo GPS, nível de bolha e máximos.
  * Só mostra: o app NÃO engata nada no carro.
  */
-class OffroadActivity : Activity() {
+class OffroadActivity : PaginaActivity("offroad") {
     companion object {
         const val LIM_LADO_ATENCAO = 20.0; const val LIM_LADO_PERIGO = 30.0
         const val LIM_FRENTE_ATENCAO = 25.0; const val LIM_FRENTE_PERIGO = 35.0
@@ -69,21 +69,18 @@ class OffroadActivity : Activity() {
     private var altitude: Double? = null
     private var velGps: Float? = null
     private var falouHora = 0L
-    private var saindoPeloUsuario = false
 
-    private fun E(v: Float) = Estilo.dp(this, v)
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Offroad.carregar(this)
-        Prefs.setPaginaInicio(this, "offroad")
         val raiz = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Estilo.FUNDO)
             setPadding(E(14f), E(10f), E(14f), E(8f)) }
 
         // Cabeçalho
         val cab = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         cab.addView(Estilo.texto(this, "Offroad", 26f, Estilo.TEXTO, true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        cab.addView(PontosPagina(this, 2, 1), LinearLayout.LayoutParams(E(56f), E(14f)).apply { marginEnd = E(18f) })
+        cab.addView(pontos(), LinearLayout.LayoutParams(E(80f), E(14f)).apply { marginEnd = E(18f) })
         cab.addView(Estilo.chip(this, "Zerar no plano") { perguntarZerar() }.apply {
             textSize = 17f; setTextColor(Color.rgb(207, 232, 255)); Icones.antes(this, "zerar", Color.rgb(207, 232, 255))
             setPadding(E(16f), E(10f), E(18f), E(10f))
@@ -157,30 +154,6 @@ class OffroadActivity : Activity() {
         raiz.addView(rodape)
 
         setContentView(Barras.afastar(raiz))
-    }
-
-    // ---------- deslizar para voltar ----------
-    private val gestos by lazy {
-        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
-                val dx = e2.x - (e1?.x ?: return false); val dy = e2.y - e1.y
-                if (dx > E(90f) && abs(dx) > abs(dy) * 1.5f && abs(vx) > 600) { voltar(); return true }
-                return false
-            }
-        })
-    }
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean { gestos.onTouchEvent(ev); return super.dispatchTouchEvent(ev) }
-    private fun voltar() {
-        saindoPeloUsuario = true
-        Prefs.setPaginaInicio(this, "inicio")
-        finish(); overridePendingTransition(android.R.anim.slide_in_left, android.R.anim.slide_out_right)
-    }
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() { voltar() }
-    override fun onDestroy() {
-        // Saiu pelo botão Início do rádio: a próxima vez abre na tela inicial. (Desligar o rádio não passa aqui.)
-        if (isFinishing && !saindoPeloUsuario) Prefs.setPaginaInicio(this, "inicio")
-        super.onDestroy()
     }
 
     // ---------- atualização ----------

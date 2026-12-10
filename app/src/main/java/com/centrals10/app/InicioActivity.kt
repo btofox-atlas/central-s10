@@ -128,7 +128,7 @@ class InicioActivity : Activity() {
         if (Prefs.modo(this) == Prefs.MODO_RADIO) RadioService.iniciar(this)
         pedirPermissoes()
         // Estava no Offroad quando desligou: volta nele.
-        if (s10 && savedInstanceState == null && Prefs.paginaInicio(this) == "offroad") abrirOffroad(false)
+        if (s10 && savedInstanceState == null) Paginas.abrirAte(this, Prefs.paginaInicio(this))
     }
 
     /** Localização (GPS/clima), Bluetooth (adaptador OBD, Android 12+) e notificações (Android 13+). */
@@ -509,7 +509,7 @@ class InicioActivity : Activity() {
         botaoWaze("apps", "Apps") { abrirGaveta() }
         col.addView(dockWaze, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
         // Bolinhas de página (Início · Offroad): deslizar para a esquerda abre o Offroad
-        if (s10) col.addView(PontosPagina(this, 2, 0, centro = true), LinearLayout.LayoutParams(MATCH_PARENT, px(12f)).apply { topMargin = px(10f) })
+        if (s10) col.addView(PontosPagina(this, Paginas.ORDEM.size, 0, centro = true), LinearLayout.LayoutParams(MATCH_PARENT, px(12f)).apply { topMargin = px(10f) })
 
         // --- Gaveta com todos os apps (por cima de tudo) ---
         gradeApps = GridLayout(this).apply { columnCount = 4; setPadding(px(16f), px(16f), px(16f), px(16f)) }
