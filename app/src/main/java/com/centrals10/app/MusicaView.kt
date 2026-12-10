@@ -68,7 +68,10 @@ class MusicaView(
         // Cabeçalho com a atribuição ao Spotify
         val cab = LinearLayout(c).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         cab.addView(Estilo.texto(c, "Música", Estilo.T_TITULO, Estilo.TEXTO, true), LayoutParams(0, WRAP_CONTENT, 1f))
-        cab.addView(Estilo.texto(c, "● Spotify", Estilo.T_CORPO, Color.rgb(30, 215, 96), true))
+        // Logo oficial completo (ícone + nome), exigido pelas regras de design do Spotify. Altura 24 dp.
+        cab.addView(android.widget.ImageView(c).apply {
+            setImageResource(R.drawable.spotify_logo); adjustViewBounds = true; contentDescription = "Spotify"
+        }, LayoutParams(WRAP_CONTENT, E(24f)))
         addView(cab, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = E(12f) })
 
         // Entrar (aparece quando não está logado)
