@@ -844,12 +844,22 @@ object Obd {
         }
     }
 
+    // Candidatos a aceleração/inclinação, velocidade das rodas e volante (controle de estabilidade).
+    private val REDE_MOTOR_IDS = listOf("0C1", "0C5", "0F1", "1C3", "1C4", "1C6", "1C7", "1C8", "1CC", "1CE",
+        "1E5", "1E9", "1F5", "1FC", "214", "2F9", "34A", "348")
+
     /** Ajusta o adaptador para mostrar as mensagens cruas, em silêncio. */
     private fun prepararEscuta(proto: String?): String {
         val s = StringBuilder()
         if (proto != null) s.append("STP ").append(proto).append(": ").append(if (trocarParaCarroceria(proto)) "OK" else "FALHOU").append('\n')
         try { gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) } catch (_: Exception) {}
         for (c in listOf("ATE0", "ATCSM1", "ATH1", "ATS0", "ATD0", "ATCAF0")) enviar(c)
+        if (proto == "31") {
+            // Rede do motor tem tráfego demais para o Bluetooth: o próprio adaptador deixa passar só estes IDs.
+            enviar("STFCP")
+            val ok = REDE_MOTOR_IDS.count { enviar("STFAP $it,7FF").uppercase().contains("OK") }
+            s.append("Filtro: ").append(ok).append('/').append(REDE_MOTOR_IDS.size).append(" IDs\n")
+        }
         s.append("MTU: ").append(mtuAtual).append('\n')
         s.append("Protocolo: ").append(enviar("STPRS")).append('\n')
         estado = "🎧 Modo escuta (só ouvindo a rede da carroceria)"
@@ -865,6 +875,7 @@ object Obd {
         val inicio = System.currentTimeMillis()
         var resto = ""
         var vistas = 0
+        var ultimoDado = System.currentTimeMillis()
         try {
             while (!pararPedido && rodando && (duracaoMs == null || System.currentTimeMillis() - inicio < duracaoMs)) {
                 if (caiu) throw Exception("o adaptador desconectou")
@@ -874,6 +885,15 @@ object Obd {
                 }
                 val agora = System.currentTimeMillis()
                 while (true) { val m = marcas.poll() ?: break; linha(agora, "## $m") }
+                if (pedaco.isNotEmpty()) ultimoDado = agora
+                else if (agora - ultimoDado > 4000) {
+                    // Travou sem avisar (Bluetooth entupido): para e liga o monitor de novo.
+                    if (++reinicios > 50) { linha(agora, "## monitor parou muitas vezes"); break }
+                    linha(agora, "## monitor travado, religando")
+                    try { escrever("x"); esperarPrompt(3000) } catch (_: Exception) {}
+                    synchronized(trava) { buffer.setLength(0) }
+                    resto = ""; escrever("$comando\r"); ultimoDado = System.currentTimeMillis()
+                }
                 if (pedaco.isEmpty()) continue
                 val partes = (resto + pedaco).split('\r', '\n')
                 resto = partes.last()
@@ -921,6 +941,7 @@ object Obd {
 
     /** Volta o adaptador ao normal (rede do motor) depois da escuta. */
     private fun restaurar() {
+        try { enviar("STFCP") } catch (_: Exception) {}
         iniciarElm()
         rpmHora = System.currentTimeMillis()
     }
