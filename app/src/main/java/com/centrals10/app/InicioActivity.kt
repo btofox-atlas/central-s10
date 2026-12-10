@@ -171,7 +171,7 @@ class InicioActivity : Activity() {
     }
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { gestos.onTouchEvent(ev); return super.dispatchTouchEvent(ev) }
     private fun abrirOffroad(animar: Boolean) {
-        startActivity(Intent(this, OffroadActivity::class.java).putExtra("waze", modoWaze))
+        startActivity(Intent(this, OffroadActivity::class.java))   // tela cheia: o Waze fica por trás e volta com trazerWaze
         if (animar) overridePendingTransition(R.anim.entra_direita, R.anim.sai_esquerda) else overridePendingTransition(0, 0)
     }
 

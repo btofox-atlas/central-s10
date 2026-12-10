@@ -77,11 +77,8 @@ class OffroadActivity : Activity() {
         super.onCreate(b)
         Offroad.carregar(this)
         Prefs.setPaginaInicio(this, "offroad")
-        // Com o Waze aberto: a janela dele pode ir para trás ao abrir esta tela; traz de volta (igual à tela inicial)
-        if (intent.getBooleanExtra("waze", false)) window.decorView.postDelayed({ if (!isFinishing) TelaDividida.abrirWaze(this) }, 400)
         val raiz = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Estilo.FUNDO)
-            // aberto com o Waze em cima: começa embaixo da janela dele
-            setPadding(E(14f), if (intent.getBooleanExtra("waze", false)) TelaDividida.fundoWaze(this@OffroadActivity) + E(6f) else E(10f), E(14f), E(8f)) }
+            setPadding(E(14f), E(10f), E(14f), E(8f)) }
 
         // Cabeçalho
         val cab = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
