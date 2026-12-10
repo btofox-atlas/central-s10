@@ -77,7 +77,9 @@ class OffroadActivity : Activity() {
         super.onCreate(b)
         Offroad.carregar(this)
         Prefs.setPaginaInicio(this, "offroad")
-        val raiz = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Estilo.FUNDO); setPadding(E(14f), E(10f), E(14f), E(8f)) }
+        val raiz = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Estilo.FUNDO)
+            // aberto com o Waze em cima: começa embaixo da janela dele
+            setPadding(E(14f), if (intent.getBooleanExtra("waze", false)) TelaDividida.fundoWaze(this@OffroadActivity) + E(6f) else E(10f), E(14f), E(8f)) }
 
         // Cabeçalho
         val cab = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -443,12 +445,13 @@ class TopoView(c: Context) : View(c) {
 }
 
 /** Pontinhos de página (o atual é um traço mais largo e branco). */
-class PontosPagina(c: Context, private val total: Int, private val atual: Int) : View(c) {
+class PontosPagina(c: Context, private val total: Int, private val atual: Int, private val centro: Boolean = false) : View(c) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(cv: Canvas) {
         val h = height.toFloat(); val r = h / 2 * 0.86f
         val larg = FloatArray(total) { if (it == atual) r * 5 else r * 2 }
-        var x = width - (larg.sum() + (total - 1) * r * 1.3f)
+        val tot = larg.sum() + (total - 1) * r * 1.3f
+        var x = if (centro) (width - tot) / 2 else width - tot
         for (i in 0 until total) {
             p.color = if (i == atual) Estilo.TEXTO else Color.rgb(70, 80, 89)
             cv.drawRoundRect(RectF(x, h / 2 - r, x + larg[i], h / 2 + r), r, r, p)

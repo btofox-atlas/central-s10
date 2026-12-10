@@ -163,7 +163,7 @@ class InicioActivity : Activity() {
             }
             override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean {
                 val dx = e2.x - (e1?.x ?: return false); val dy = e2.y - e1.y
-                if (!s10 || modoWaze || gestoNoCarro) return false
+                if (!s10 || gestoNoCarro) return false
                 if (dx < -px(90f) && Math.abs(dx) > Math.abs(dy) * 1.5f && Math.abs(vx) > 600) { abrirOffroad(true); return true }
                 return false
             }
@@ -171,7 +171,7 @@ class InicioActivity : Activity() {
     }
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { gestos.onTouchEvent(ev); return super.dispatchTouchEvent(ev) }
     private fun abrirOffroad(animar: Boolean) {
-        startActivity(Intent(this, OffroadActivity::class.java))
+        startActivity(Intent(this, OffroadActivity::class.java).putExtra("waze", modoWaze))
         if (animar) overridePendingTransition(R.anim.entra_direita, R.anim.sai_esquerda) else overridePendingTransition(0, 0)
     }
 
@@ -508,6 +508,8 @@ class InicioActivity : Activity() {
         botaoWaze("central", "S10") { startActivity(Intent(this, MainActivity::class.java)) }
         botaoWaze("apps", "Apps") { abrirGaveta() }
         col.addView(dockWaze, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
+        // Bolinhas de página (Início · Offroad): deslizar para a esquerda abre o Offroad
+        if (s10) col.addView(PontosPagina(this, 2, 0, centro = true), LinearLayout.LayoutParams(MATCH_PARENT, px(12f)).apply { topMargin = px(10f) })
 
         // --- Gaveta com todos os apps (por cima de tudo) ---
         gradeApps = GridLayout(this).apply { columnCount = 4; setPadding(px(16f), px(16f), px(16f), px(16f)) }
