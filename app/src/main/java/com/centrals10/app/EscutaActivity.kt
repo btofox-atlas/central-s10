@@ -81,6 +81,8 @@ class EscutaActivity : Activity() {
         raiz.addView(bLivre)
         raiz.addView(botao("4. Gravar o seletor 4x4 (2H / 4H / 4L)") { Escuta.passosAtuais = Escuta.PASSOS_4X4; comecar() })
         raiz.addView(botao("5. Gravar inclinação (rampas, frear, curva)") { Escuta.passosAtuais = Escuta.PASSOS_INCLINA; comecar() })
+        // STP 31 = rede do motor (HS-CAN 500k 11 bits), onde ficam freio ABS/estabilidade. Só ouvindo.
+        raiz.addView(botao("6. Gravar inclinação na rede do MOTOR") { Escuta.passosAtuais = Escuta.PASSOS_INCLINA; comecar("31") })
         tPasso = tv("", 30f, Color.rgb(255, 210, 90), true).apply { setPadding(0, px(14), 0, px(14)); gravity = Gravity.CENTER }
         raiz.addView(tPasso)
         val linha = LinearLayout(this)
@@ -149,8 +151,8 @@ class EscutaActivity : Activity() {
         tPasso.text = "🔴 Gravando…\nDirija uns 10 minutos: arranque, troque as marchas, passe de 60 km/h e pare algumas vezes.\nDeixe esta tela aberta. Ao chegar em casa, toque em ⏹ Parar."
     }
 
-    private fun comecar() {
-        val p = Prefs.swcanProto(this).ifEmpty { tRede.text = "Faça o passo 1 primeiro (achar a rede)."; return }
+    private fun comecar(rede: String? = null) {
+        val p = rede ?: Prefs.swcanProto(this).ifEmpty { tRede.text = "Faça o passo 1 primeiro (achar a rede)."; return }
         passo = 0
         Obd.iniciarEscuta(p) { msg ->
             passo = -1

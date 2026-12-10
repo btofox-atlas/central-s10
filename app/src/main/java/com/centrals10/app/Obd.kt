@@ -436,7 +436,7 @@ object Obd {
     private fun trocarParaCarroceria(proto: String): Boolean {
         repeat(3) {
             enviar("STP $proto")
-            if (enviar("STPRS").uppercase().contains("SW CAN")) return true
+            if (enviar("STPRS").uppercase().contains(if (proto == "31") "HS CAN" else "SW CAN")) return true
             Thread.sleep(300)
         }
         return false
