@@ -73,6 +73,24 @@ class GpsCelularService : Service(), LocationListener {
 
     // ---------- música e respostas (pergunta ao rádio a cada 2 s) ----------
     private var midiaAntes = ""
+    private var falhas = 0
+    private var ultimaBusca = 0L
+
+    /**
+     * O IP guardado não respondeu: procura o rádio de novo na rede (o IP muda quando o rádio troca de Wi-Fi,
+     * ex.: casa x Starlink, ou quando o roteador dá outro endereço). Atualiza também o destino do GPS.
+     */
+    private fun reacharRadio(msg: JSONObject): JSONObject? {
+        val agora = System.currentTimeMillis()
+        if (agora - ultimaBusca < 10_000L) return null
+        ultimaBusca = agora
+        return try {
+            Rede.enviar(this, msg).also {
+                falhas = 0
+                ipRadio = InetAddress.getByName(Prefs.ipRadio(this))
+            }
+        } catch (_: Exception) { null }
+    }
     private var navAntes = ""
     private val resultados = org.json.JSONArray()
 
@@ -86,6 +104,7 @@ class GpsCelularService : Service(), LocationListener {
                     while (resultados.length() > 0) resultados.remove(0)
                 }
                 val r = Rede.mandar(ip, pedido)
+                falhas = 0
                 r.optJSONObject("midia")?.let { mostrarMidia(it, r.optString("nav")) }
                 val resp = r.optJSONArray("respostas")
                 if (resp != null) for (i in 0 until resp.length()) {
@@ -95,7 +114,9 @@ class GpsCelularService : Service(), LocationListener {
                         resultados.put(JSONObject().put("id", o.optLong("id")).put("ok", erro == null).put("erro", erro ?: ""))
                     }
                 }
-            } catch (_: Exception) { }
+            } catch (_: Exception) {
+                if (++falhas >= 3) reacharRadio(JSONObject().put("tipo", "ping"))
+            } else reacharRadio(JSONObject().put("tipo", "ping"))
             envio.postDelayed(this, 2000)
         }
     }
@@ -104,11 +125,11 @@ class GpsCelularService : Service(), LocationListener {
     fun midia(acao: String) {
         if (!::envio.isInitialized) return
         envio.post {
-            val ip = Prefs.ipRadio(this) ?: return@post
-            try {
-                val r = Rede.mandar(ip, JSONObject().put("tipo", "midia").put("acao", acao))
-                r.optJSONObject("midia")?.let { mostrarMidia(it, navAntes) }
-            } catch (_: Exception) { }
+            val msg = JSONObject().put("tipo", "midia").put("acao", acao)
+            val ip = Prefs.ipRadio(this)
+            val r = (if (ip != null) try { Rede.mandar(ip, msg) } catch (_: Exception) { null } else null)
+                ?: run { ultimaBusca = 0L; reacharRadio(msg) }
+            r?.optJSONObject("midia")?.let { mostrarMidia(it, navAntes) }
         }
     }
 
