@@ -16,7 +16,16 @@ object Voz {
     private val depois = HashMap<String, () -> Unit>()
     private var n = 0
 
+    private var app: Context? = null
+
+    /** Volume da voz em relação à música (Prefs.vozVolume / 10). */
+    fun parametros(c: Context?): android.os.Bundle = android.os.Bundle().apply {
+        val v = c?.let { Prefs.vozVolume(it) } ?: 10
+        putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, v / 10f)
+    }
+
     fun falar(c: Context, frase: String, depoisDe: (() -> Unit)? = null) = h.post {
+        app = c.applicationContext
         val t = tts
         if (t != null && pronto) { dizer(frase, depoisDe); return@post }
         fila += frase to depoisDe
@@ -40,7 +49,7 @@ object Voz {
     private fun dizer(frase: String, depoisDe: (() -> Unit)?) {
         val id = "v" + (++n)
         if (depoisDe != null) depois[id] = depoisDe
-        tts?.speak(frase, TextToSpeech.QUEUE_ADD, null, id)
+        tts?.speak(frase, TextToSpeech.QUEUE_ADD, parametros(app), id)
     }
 
     fun calar() = h.post { tts?.stop(); depois.clear() }

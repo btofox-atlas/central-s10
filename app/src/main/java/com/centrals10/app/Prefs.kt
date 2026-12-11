@@ -11,6 +11,10 @@ object Prefs {
 
     private fun sp(c: Context) = c.getSharedPreferences("central", Context.MODE_PRIVATE)
 
+    /** Volume da voz da Central, 0..10 (10 = igual à música). Aba Volume do celular. */
+    fun vozVolume(c: Context): Int = sp(c).getInt("vozVolume", 10)
+    fun setVozVolume(c: Context, v: Int) = sp(c).edit().putInt("vozVolume", v.coerceIn(0, 10)).apply()
+
     fun modo(c: Context): String? = sp(c).getString("modo", null)
     fun setModo(c: Context, m: String?) = sp(c).edit().putString("modo", m).apply()
 

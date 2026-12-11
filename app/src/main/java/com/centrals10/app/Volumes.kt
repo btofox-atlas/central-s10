@@ -21,9 +21,14 @@ object Volumes {
         Triple(AudioManager.STREAM_VOICE_CALL, "Chamada (Android)", "Ligações feitas pelo Android do rádio"),
     )
 
+    /** id "falso" para a voz da Central (não é um stream do Android: é o volume do TTS, Prefs.vozVolume). */
+    const val VOZ = -100
+
     fun ler(c: Context): JSONObject {
         val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val a = JSONArray()
+        a.put(JSONObject().put("id", VOZ).put("nome", "Voz da Central").put("desc", "Radar, porta aberta, mensagens lidas (em relação à música)")
+            .put("vol", Prefs.vozVolume(c)).put("max", 10))
         for ((id, nome, desc) in LISTA) a.put(JSONObject().put("id", id).put("nome", nome).put("desc", desc)
             .put("vol", am.getStreamVolume(id)).put("max", am.getStreamMaxVolume(id)))
         return JSONObject().put("ok", true).put("volumes", a)
@@ -31,6 +36,11 @@ object Volumes {
 
     /** valor exato; passo +1/-1 quando valor < 0. Mostra a barra de volume na tela do rádio. */
     fun definir(c: Context, id: Int, valor: Int, passo: Int = 0): JSONObject {
+        if (id == VOZ) {
+            Prefs.setVozVolume(c, if (valor >= 0) valor else Prefs.vozVolume(c) + passo)
+            Voz.falar(c, "Voz da Central")
+            return ler(c)
+        }
         if (LISTA.none { it.first == id }) return JSONObject().put("ok", false).put("erro", "volume desconhecido")
         val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         return try {

@@ -182,13 +182,13 @@ object AvisoTela {
 
     private fun falar(c: Context, frase: String) {
         val t = tts
-        if (t != null && ttsPronto) { t.speak(frase, TextToSpeech.QUEUE_ADD, null, "aviso"); return }
+        if (t != null && ttsPronto) { t.speak(frase, TextToSpeech.QUEUE_ADD, Voz.parametros(c), "aviso"); return }
         if (t == null) {
             tts = TextToSpeech(c.applicationContext) { status ->
                 ttsPronto = status == TextToSpeech.SUCCESS
                 if (ttsPronto) {
                     tts?.language = Locale("pt", "BR")
-                    tts?.speak(frase, TextToSpeech.QUEUE_ADD, null, "aviso")
+                    tts?.speak(frase, TextToSpeech.QUEUE_ADD, Voz.parametros(c), "aviso")
                 }
             }
         }
