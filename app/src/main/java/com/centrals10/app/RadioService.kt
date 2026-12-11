@@ -46,6 +46,7 @@ class RadioService : Service() {
         Midia.retomar(this)
         // O rádio "dorme" quando desliga a chave: ao acordar, a tela liga de novo.
         try { registerReceiver(acordou, android.content.IntentFilter(Intent.ACTION_SCREEN_ON)) } catch (_: Exception) {}
+        application.registerActivityLifecycleCallbacks(contarTelas)
         Radares.iniciar(this)
         Obd.iniciar(this)
         Viagem.iniciar(this)
@@ -108,11 +109,35 @@ class RadioService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 
     private val acordou = object : android.content.BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) { Midia.retomar(c) }
+        override fun onReceive(c: Context, i: Intent) {
+            Midia.retomar(c)
+            // O sistema do rádio abre a tela de fábrica ao acordar (e mostra "defina a inicialização padrão"),
+            // mesmo com a Central escolhida como Início. Então a Central volta para a frente sozinha.
+            principal.postDelayed({ voltarParaCentral() }, 3_000L)
+        }
+    }
+
+    private fun voltarParaCentral() {
+        if (Prefs.modo(this) != Prefs.MODO_RADIO) return
+        if (!InicioActivity.inicioPadrao(this).startsWith(packageName)) return
+        if (telasNaFrente > 0) return            // já tem uma tela da Central na frente
+        abrirTela(Intent(this, InicioActivity::class.java))
+    }
+
+    @Volatile private var telasNaFrente = 0
+    private val contarTelas = object : android.app.Application.ActivityLifecycleCallbacks {
+        override fun onActivityResumed(a: android.app.Activity) { telasNaFrente++ }
+        override fun onActivityPaused(a: android.app.Activity) { if (telasNaFrente > 0) telasNaFrente-- }
+        override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
+        override fun onActivityStarted(a: android.app.Activity) {}
+        override fun onActivityStopped(a: android.app.Activity) {}
+        override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+        override fun onActivityDestroyed(a: android.app.Activity) {}
     }
 
     override fun onDestroy() {
         try { unregisterReceiver(acordou) } catch (_: Exception) {}
+        application.unregisterActivityLifecycleCallbacks(contarTelas)
         principal.removeCallbacksAndMessages(null)
         Obd.parar()
         ServidorPc.parar()
