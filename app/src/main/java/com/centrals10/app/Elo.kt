@@ -29,9 +29,9 @@ object Elo {
     const val TAG = "CentralS10"
 
     /** Junta bytes até o "\n" (por bytes, para não quebrar acentos entre pedaços). Devolve as linhas completas. */
-    fun juntar(buf: java.io.ByteArrayOutputStream, v: ByteArray?): List<String> {
+    fun juntar(buf: java.io.ByteArrayOutputStream, v: ByteArray?, limite: Int = 64_000): List<String> {
         if (v != null) buf.write(v)
-        if (buf.size() > 64_000) { buf.reset(); return emptyList() }
+        if (buf.size() > limite) { buf.reset(); return emptyList() }
         val b = buf.toByteArray()
         val linhas = mutableListOf<String>()
         var ini = 0
@@ -204,7 +204,15 @@ object EloCelular {
             @Suppress("DEPRECATION")
             if (!g.writeCharacteristic(ch) || !e.await(2000, TimeUnit.MILLISECONDS)) { fechar(); return null }
         }
-        if (!fim.await(tempoMs, TimeUnit.MILLISECONDS)) { fechar(); return null }
+        // Espera a resposta; enquanto chegam pedaços (playlist grande), o prazo vai sendo estendido.
+        var limite = System.currentTimeMillis() + tempoMs
+        var tamAntes = 0
+        while (!fim.await(400, TimeUnit.MILLISECONDS)) {
+            val agora = System.currentTimeMillis()
+            val tam = synchronized(buffer) { buffer.size() }
+            if (tam != tamAntes) { tamAntes = tam; limite = maxOf(limite, agora + 3000) }
+            if (agora > limite || !conectado) { fechar(); return null }
+        }
         return try { JSONObject(linhaResp ?: return null) } catch (_: Exception) { null }
     }
 
@@ -246,6 +254,7 @@ object EloCelular {
         }
         override fun onMtuChanged(g: BluetoothGatt, m: Int, status: Int) {
             if (status == BluetoothGatt.GATT_SUCCESS) mtu = m
+            try { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) } catch (_: Exception) { }
             g.discoverServices()
         }
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
@@ -271,7 +280,7 @@ object EloCelular {
 
     private fun chegou(v: ByteArray?) {
         synchronized(buffer) {
-            val l = Elo.juntar(buffer, v).firstOrNull() ?: return
+            val l = Elo.juntar(buffer, v, 2_000_000).firstOrNull() ?: return
             linhaResp = l; buffer.reset(); resposta?.countDown()
         }
     }

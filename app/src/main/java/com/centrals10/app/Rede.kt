@@ -34,15 +34,34 @@ object Rede {
         if (Prefs.modo(c) == Prefs.MODO_CELULAR && carro != Prefs.carro(c)) Prefs.setCarro(c, carro)
     }
 
+    /**
+     * Ordem: IP guardado (Wi-Fi) > Bluetooth (EloCelular, v0.75) > procurar o rádio na rede.
+     * Se o Bluetooth respondeu, procura o IP novo em segundo plano para a próxima vez.
+     */
     private fun enviarSo(c: Context, msg: JSONObject): JSONObject {
         Prefs.ipRadio(c)?.let { ip ->
             try { return mandar(ip, msg) } catch (_: Exception) { }
         }
+        if (Prefs.modo(c) == Prefs.MODO_CELULAR) {
+            EloCelular.pedir(c, msg, 15_000L)?.let { r ->
+                carroDoRadio = r.optString("carro").ifBlank { null } ?: carroDoRadio
+                procurarDepois(c)
+                return r
+            }
+        }
         val ip = descobrir(c, 6000)
-            ?: throw SemRadio("Rádio não encontrado na rede. O celular e o rádio estão no mesmo Wi-Fi?")
+            ?: throw SemRadio("Rádio não encontrado: nem pelo Wi-Fi nem pelo Bluetooth. O rádio está ligado e perto?")
         val r = mandar(ip, msg)
         Prefs.setIpRadio(c, ip)
         return r
+    }
+
+    @Volatile private var procurando = 0L
+    private fun procurarDepois(c: Context) {
+        val agora = System.currentTimeMillis()
+        if (agora - procurando < 60_000L) return
+        procurando = agora
+        Thread { try { descobrir(c, 6000)?.let { Prefs.setIpRadio(c, it) } } catch (_: Exception) { } }.start()
     }
 
     fun mandar(ip: String, msg: JSONObject): JSONObject {
