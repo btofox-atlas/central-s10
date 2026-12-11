@@ -27,12 +27,18 @@ object GpsRadio {
     @Volatile var erro: String? = null; private set
     @Volatile private var ativo = false
     private var socket: DatagramSocket? = null
+    private var lmGuardado: LocationManager? = null
+    private val hPrincipal = Handler(Looper.getMainLooper())
+
+    /** Posição que chegou pelo Bluetooth (EloRadio), igual à do UDP. */
+    fun receber(j: JSONObject) { val lm = lmGuardado ?: return; hPrincipal.post { aplicar(lm, j) } }
 
     val recebendo get() = System.currentTimeMillis() - ultimoMs < 5000
 
     fun iniciar(c: Context) {
         if (socket != null) return
         val lm = c.applicationContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        lmGuardado = lm
         val h = Handler(Looper.getMainLooper())
         val ds = try {
             DatagramSocket(null).apply { reuseAddress = true; bind(InetSocketAddress(PORTA_GPS)) }

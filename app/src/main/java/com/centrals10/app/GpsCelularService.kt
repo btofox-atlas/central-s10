@@ -60,10 +60,10 @@ class GpsCelularService : Service(), LocationListener {
         }
     }
 
-    /** Descobre/confirma o IP do rádio; tenta de novo a cada 20 s até achar. */
+    /** Descobre/confirma o IP do rádio; tenta de novo a cada 20 s até achar (não procura enquanto usa o Bluetooth). */
     private val acharRadio = object : Runnable {
         override fun run() {
-            try {
+            if (!viaBt) try {
                 val r = Rede.enviar(this@GpsCelularService, JSONObject().put("tipo", "ping"))
                 if (r.optBoolean("ok")) ipRadio = InetAddress.getByName(Prefs.ipRadio(this@GpsCelularService))
             } catch (_: Exception) { }
@@ -71,42 +71,68 @@ class GpsCelularService : Service(), LocationListener {
         }
     }
 
-    // ---------- música e respostas (pergunta ao rádio a cada 2 s) ----------
+    // ---------- conversa com o rádio: Wi-Fi primeiro, Bluetooth de reserva (v0.74) ----------
     private var midiaAntes = ""
     private var falhas = 0
     private var ultimaBusca = 0L
+    @Volatile private var buscando = false
+    @Volatile private var viaBt = false
+    private var ultimoWifi = 0L
+    @Volatile private var gpsPendente = false
 
     /**
-     * O IP guardado não respondeu: procura o rádio de novo na rede (o IP muda quando o rádio troca de Wi-Fi,
-     * ex.: casa x Starlink, ou quando o roteador dá outro endereço). Atualiza também o destino do GPS.
+     * Pede ao rádio. Wi-Fi (IP guardado) primeiro; 3 falhas seguidas (ou um botão sem resposta) = Bluetooth.
+     * Usando o Bluetooth, testa o Wi-Fi de novo a cada 20 s e volta para ele quando responder.
+     * Em paralelo procura o rádio na rede (o IP muda quando o rádio troca de Wi-Fi ou o roteador dá outro número).
      */
-    private fun reacharRadio(msg: JSONObject): JSONObject? {
+    private fun pedir(msg: JSONObject, urgente: Boolean = false): JSONObject? {
         val agora = System.currentTimeMillis()
-        if (agora - ultimaBusca < 10_000L) return null
-        ultimaBusca = agora
-        return try {
-            Rede.enviar(this, msg).also {
+        if (!viaBt || agora - ultimoWifi > 20_000L) {
+            ultimoWifi = agora
+            val ip = Prefs.ipRadio(this)
+            val r = ip?.let { try { Rede.mandar(it, msg) } catch (_: Exception) { null } }
+            if (r != null) {
                 falhas = 0
-                ipRadio = InetAddress.getByName(Prefs.ipRadio(this))
+                if (viaBt) { viaBt = false; EloCelular.fechar() }
+                if (ipRadio?.hostAddress != ip) ipRadio = try { InetAddress.getByName(ip) } catch (_: Exception) { null }
+                return r
             }
-        } catch (_: Exception) { null }
+            falhas++
+            if (falhas >= 3 || urgente) procurarNaRede()
+        }
+        if (!viaBt && falhas < 3 && !urgente) return null
+        val r = EloCelular.pedir(this, msg)
+        val antes = viaBt
+        viaBt = r != null
+        if (antes != viaBt) midiaAntes = ""
+        return r
     }
+
+    private fun procurarNaRede() {
+        val agora = System.currentTimeMillis()
+        if (buscando || agora - ultimaBusca < 30_000L) return
+        ultimaBusca = agora; buscando = true
+        Thread {
+            try { Rede.descobrir(this, 6000)?.let { Prefs.setIpRadio(this, it) } } catch (_: Exception) { }
+            buscando = false
+        }.start()
+    }
+
     private var navAntes = ""
     private val resultados = org.json.JSONArray()
 
     private val sincronizar = object : Runnable {
         override fun run() {
-            val ip = Prefs.ipRadio(this@GpsCelularService)
-            if (ip != null) try {
+            try {
                 val pedido = JSONObject().put("tipo", "sync")
-                synchronized(resultados) {
-                    pedido.put("resultados", org.json.JSONArray(resultados.toString()))
-                    while (resultados.length() > 0) resultados.remove(0)
+                val enviados = synchronized(resultados) {
+                    org.json.JSONArray(resultados.toString()).also { while (resultados.length() > 0) resultados.remove(0) }
                 }
-                val r = Rede.mandar(ip, pedido)
-                falhas = 0
-                r.optJSONObject("midia")?.let { mostrarMidia(it, r.optString("nav")) }
-                val resp = r.optJSONArray("respostas")
+                pedido.put("resultados", enviados)
+                val r = pedir(pedido)
+                if (r == null) synchronized(resultados) { for (i in 0 until enviados.length()) resultados.put(enviados.get(i)) }
+                r?.optJSONObject("midia")?.let { mostrarMidia(it, r.optString("nav")) }
+                val resp = r?.optJSONArray("respostas")
                 if (resp != null) for (i in 0 until resp.length()) {
                     val o = resp.getJSONObject(i)
                     val erro = AvisosService.responder(this@GpsCelularService, o.optString("chave"), o.optString("texto"))
@@ -114,9 +140,7 @@ class GpsCelularService : Service(), LocationListener {
                         resultados.put(JSONObject().put("id", o.optLong("id")).put("ok", erro == null).put("erro", erro ?: ""))
                     }
                 }
-            } catch (_: Exception) {
-                if (++falhas >= 3) reacharRadio(JSONObject().put("tipo", "ping"))
-            } else reacharRadio(JSONObject().put("tipo", "ping"))
+            } catch (_: Exception) { }
             envio.postDelayed(this, 2000)
         }
     }
@@ -125,16 +149,13 @@ class GpsCelularService : Service(), LocationListener {
     fun midia(acao: String) {
         if (!::envio.isInitialized) return
         envio.post {
-            val msg = JSONObject().put("tipo", "midia").put("acao", acao)
-            val ip = Prefs.ipRadio(this)
-            val r = (if (ip != null) try { Rede.mandar(ip, msg) } catch (_: Exception) { null } else null)
-                ?: run { ultimaBusca = 0L; reacharRadio(msg) }
+            val r = pedir(JSONObject().put("tipo", "midia").put("acao", acao), urgente = true)
             r?.optJSONObject("midia")?.let { mostrarMidia(it, navAntes) }
         }
     }
 
     private fun mostrarMidia(m: JSONObject, nav: String) {
-        val chave = m.toString() + nav
+        val chave = m.toString() + nav + viaBt
         if (chave == midiaAntes) return
         midiaAntes = chave; navAntes = nav
         val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
@@ -142,12 +163,18 @@ class GpsCelularService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(l: Location) {
-        val ip = ipRadio ?: return
         val j = JSONObject().put("tipo", "gps").put("lat", l.latitude).put("lon", l.longitude)
         if (l.hasAccuracy()) j.put("prec", l.accuracy.toDouble())
         if (l.hasAltitude()) j.put("alt", l.altitude)
         if (l.hasSpeed()) j.put("vel", l.speed.toDouble())
         if (l.hasBearing()) j.put("rumo", l.bearing.toDouble())
+        if (viaBt) {
+            if (gpsPendente) return
+            gpsPendente = true
+            envio.post { try { EloCelular.pedir(this, j, 2000) } catch (_: Exception) { }; gpsPendente = false }
+            return
+        }
+        val ip = ipRadio ?: return
         val dados = j.toString().toByteArray(Charsets.UTF_8)
         envio.post {
             try { socket?.send(DatagramPacket(dados, dados.size, ip, GpsRadio.PORTA_GPS)) } catch (_: Exception) { }
@@ -164,6 +191,7 @@ class GpsCelularService : Service(), LocationListener {
         try { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(this) } catch (_: Exception) {}
         if (::fio.isInitialized) fio.quitSafely()
         socket?.close()
+        Thread { EloCelular.fechar() }.start()
         super.onDestroy()
     }
 
@@ -188,7 +216,7 @@ class GpsCelularService : Service(), LocationListener {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build()
         val tocando = m.optBoolean("tocando")
         val titulo = m.optString("titulo").ifBlank { "Rádio da ${Prefs.nomeCarro(this)}" }
-        val sub = listOf(m.optString("artista"), nav).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Toque ▶ para tocar" }
+        val sub = listOf(m.optString("artista"), nav, if (viaBt) "pelo Bluetooth" else "").filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Toque ▶ para tocar" }
         return b.setContentTitle(titulo)
             .setContentText(sub)
             .addAction(botao(android.R.drawable.ic_media_previous, "Anterior", "anterior", 21))

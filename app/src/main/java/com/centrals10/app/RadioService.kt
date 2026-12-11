@@ -46,6 +46,7 @@ class RadioService : Service() {
         Radares.iniciar(this)
         Obd.iniciar(this)
         Viagem.iniciar(this)
+        EloRadio.iniciar(this) { processar(it) }
         ServidorPc.iniciar(this)
         try { SinaisCentral.iniciar(this) } catch (_: Exception) {}
         principal.postDelayed(verificarAtualizacao, 60_000L)    // 1 min depois de ligar
@@ -131,12 +132,21 @@ class RadioService : Service() {
     private fun atender(s: Socket) {
         s.use {
             it.soTimeout = 5000
+            val linha = try { it.getInputStream().bufferedReader(Charsets.UTF_8).readLine() } catch (_: Exception) { null } ?: return
+            val resposta = try { processar(JSONObject(linha)) }
+                catch (e: Exception) { JSONObject().put("ok", false).put("erro", e.toString()) }
+            val saida = it.getOutputStream().bufferedWriter(Charsets.UTF_8)
+            saida.write(resposta.toString()); saida.write("\n"); saida.flush()
+        }
+    }
+
+    /** Um pedido do celular (pelo Wi-Fi, porta 47820, ou pelo Bluetooth, EloRadio). */
+    fun processar(msg: JSONObject): JSONObject {
             val resposta = JSONObject()
             try {
-                val linha = it.getInputStream().bufferedReader(Charsets.UTF_8).readLine() ?: return
-                val msg = JSONObject(linha)
                 when (msg.optString("tipo")) {
                     "ping" -> resposta.put("ok", true)
+                    "gps" -> { GpsRadio.receber(msg); resposta.put("ok", true) }
                     "btteste" -> { BtTeste.iniciar(this, true, msg.optInt("s", 90)); resposta.put("ok", true) }
                     "btteste-log" -> resposta.put("ok", true).put("log", BtTeste.texto())
                     "destino" -> {
@@ -171,9 +181,7 @@ class RadioService : Service() {
             } catch (e: Exception) {
                 resposta.put("ok", false).put("erro", e.toString())
             }
-            val saida = it.getOutputStream().bufferedWriter(Charsets.UTF_8)
-            saida.write(resposta.toString()); saida.write("\n"); saida.flush()
-        }
+            return resposta
     }
 
     private fun abrirDestino(d: Destino) {
