@@ -62,6 +62,8 @@ object Icones {
         "central" to listOf(p("M3 15v-3l2-4h9l3 4h3l1 3v2H3z"), circ(7f, 17f, 2f), circ(17f, 17f, 2f)),
         "ajustes" to listOf(circ(12f, 12f, 3f), p("M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1")),
         "casa" to listOf(p("M4 11l8-7 8 7v9H4z"), p("M10 20v-6h4v6")),
+        "volMenos" to listOf(p("M3 9h4l5-4v14l-5-4H3z"), p("M15 12h6")),
+        "volMais" to listOf(p("M3 9h4l5-4v14l-5-4H3z"), p("M15 12h6M18 9v6")),
         "msg" to listOf(p("M4 5h16v11H9l-5 4z"), p("M8 10h.01M12 10h.01M16 10h.01")),
         // música
         "alea" to listOf(p("M3 7h3c4 0 6 10 10 10h4M3 17h3c1.6 0 2.8-1.6 4-3.5M14 9.5C15.2 8 16.4 7 18 7h2M17 4l3 3-3 3M17 14l3 3-3 3")),

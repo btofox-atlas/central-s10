@@ -294,11 +294,29 @@ object Spotify {
         val acao = m.optString("acao")
         if (acao == "entrar") { abrirLogin(app); return JSONObject().put("ok", true) }
         if (acao == "sair") { sair(app); return JSONObject().put("ok", true) }
+        if (acao == "volume") return volume(m.optInt("passo"))
         if (lerRefresh() == null) return JSONObject().put("logado", false)
-        return try { comandoWeb(m, acao) } catch (e: java.io.IOException) {
+        val r = try { comandoWeb(m, acao) } catch (e: java.io.IOException) {
             // Rádio sem internet (Wi-Fi desligado, Starlink caiu): o básico vai pelo controle de mídia do próprio rádio.
             semInternet(acao)
         }
+        if (acao == "estado") volumeEm(r)
+        return r
+    }
+
+    /** Volume da música do aparelho (no rádio = volume do rádio). passo +1/-1; 0 só lê. Mostra a barra na tela do rádio. */
+    private fun volume(passo: Int): JSONObject {
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        if (passo != 0) am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,
+            if (passo > 0) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER,
+            android.media.AudioManager.FLAG_SHOW_UI)
+        return volumeEm(ok())
+    }
+
+    private fun volumeEm(r: JSONObject): JSONObject {
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        return r.put("vol", am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
+            .put("volMax", am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC))
     }
 
     const val SEM_INTERNET = "O rádio está sem internet: só tocar, pausar e pular funcionam (pelo próprio rádio)."

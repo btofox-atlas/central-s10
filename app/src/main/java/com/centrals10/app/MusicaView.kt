@@ -51,6 +51,16 @@ class MusicaView(
     }
     private val bCurtir = icone("cor") { uriAtual?.let { cmd("curtir", JSONObject().put("uri", it).put("sim", !curtida)) } }
     private val status = Estilo.texto(c, "", Estilo.T_CORPO, Estilo.AMBAR).apply { visibility = GONE }
+    private val tVolume = Estilo.texto(c, "Volume", Estilo.T_CORPO, Estilo.TEXTO2).apply { gravity = Gravity.CENTER }
+    private fun volume(passo: Int) {
+        emFundo(JSONObject().put("acao", "volume").put("passo", passo)) { r, e ->
+            if (e != null) mostrarStatus(e, Estilo.AMBAR) else r?.let { mostrarVolume(it) }
+        }
+    }
+    private fun mostrarVolume(r: JSONObject) {
+        if (!r.has("vol")) return
+        tVolume.text = "Volume ${if (remoto) "do rádio " else ""}${r.optInt("vol")} / ${r.optInt("volMax")}"
+    }
     private val abas = LinearLayout(c).apply { orientation = HORIZONTAL }
     private val lista = LinearLayout(c).apply { orientation = VERTICAL }
     private val cartaoTocando = Estilo.cartao(c)
@@ -102,6 +112,11 @@ class MusicaView(
         botoes.addView(bPlay, lp()); botoes.addView(icone("prox") { cmd("proxima") }, lp())
         botoes.addView(bRepet, lp()); botoes.addView(bCurtir, lp())
         cartaoTocando.addView(botoes, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = E(4f) })
+        val linhaVol = LinearLayout(c).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        linhaVol.addView(icone("volMenos") { volume(-1) }, LayoutParams(E(64f), E(56f)))
+        linhaVol.addView(tVolume, LayoutParams(0, WRAP_CONTENT, 1f))
+        linhaVol.addView(icone("volMais") { volume(+1) }, LayoutParams(E(64f), E(56f)))
+        cartaoTocando.addView(linhaVol, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         cartaoTocando.addView(tAparelho)
         addView(cartaoTocando, Estilo.lpCartao(c))
         barra.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -157,6 +172,7 @@ class MusicaView(
         emFundo(JSONObject().put("acao", "estado")) { r, e ->
             if (e != null) { mostrarStatus(e, Estilo.AMBAR); return@emFundo }
             mostrar(r ?: return@emFundo)
+            mostrarVolume(r)
             val aviso = r.optString("aviso")
             if (aviso.isNotBlank()) mostrarStatus(aviso, Estilo.AMBAR)
         }
