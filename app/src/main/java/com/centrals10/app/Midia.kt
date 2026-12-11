@@ -32,7 +32,7 @@ object Midia {
     private val ouvinteSessoes = MediaSessionManager.OnActiveSessionsChangedListener { escolher(it) }
     private val cb = object : MediaController.Callback() {
         override fun onMetadataChanged(m: MediaMetadata?) { avisar() }
-        override fun onPlaybackStateChanged(s: PlaybackState?) { avisar() }
+        override fun onPlaybackStateChanged(s: PlaybackState?) { avisar(); guardar() }
         override fun onSessionDestroyed() { controle = null; avisar() }
     }
 
@@ -54,7 +54,50 @@ object Midia {
         // Prefere quem está tocando; senão, o primeiro da lista.
         controle = lista?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: lista?.firstOrNull()
         controle?.registerCallback(cb, h)
-        avisar()
+        avisar(); guardar()
+    }
+
+    // ---------- Continuar a música ao ligar o carro ----------
+    // Tocando: guarda na hora. Parou: só guarda "parado" se continuar parado 20 s com a tela ligada
+    // (quando o carro desliga a tela apaga junto, então a pausa do desligamento não conta).
+    private val guardarParado = Runnable {
+        val c = app ?: return@Runnable
+        val pm = c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val ctl = controle ?: return@Runnable            // sem app de música aberto: não sei de nada
+        if (SystemClock.elapsedRealtime() < retomandoAte) return@Runnable
+        if (!tocando && pm.isInteractive) Prefs.setMusicaAoDesligar(c, ctl.packageName, false)
+    }
+    private var retomandoAte = 0L
+
+    private fun guardar() {
+        val c = app ?: return
+        h.removeCallbacks(guardarParado)
+        if (tocando) Prefs.setMusicaAoDesligar(c, controle?.packageName, true)
+        else h.postDelayed(guardarParado, 20_000L)
+    }
+
+    /** Rádio ligou (ou acordou): se a música tocava quando desligou, manda continuar. */
+    fun retomar(c: Context) {
+        app = c.applicationContext
+        h.removeCallbacks(guardarParado)
+        retomandoAte = SystemClock.elapsedRealtime() + 40_000L
+        for (espera in listOf(8_000L, 20_000L)) h.postDelayed({ tentarRetomar(c.applicationContext) }, espera)
+    }
+
+    private fun tentarRetomar(c: Context) {
+        if (!Prefs.continuarMusica(c)) return
+        val (pacote, tocava) = Prefs.musicaAoDesligar(c)
+        if (!tocava || pacote == null) return
+        if (!ligado) iniciar(c)
+        if (tocando) return
+        val ctl = controle
+        if (ctl != null && ctl.packageName == pacote) { ctl.transportControls.play(); return }
+        // O app da música ainda não abriu a sessão: manda a tecla "tocar" direto para ele.
+        val t = SystemClock.uptimeMillis()
+        for (acao in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) try {
+            c.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_MEDIA_BUTTON).setPackage(pacote)
+                .putExtra(android.content.Intent.EXTRA_KEY_EVENT, KeyEvent(t, t, acao, KeyEvent.KEYCODE_MEDIA_PLAY, 0)))
+        } catch (_: Exception) {}
     }
 
     val tocando get() = controle?.playbackState?.state == PlaybackState.STATE_PLAYING

@@ -1162,6 +1162,12 @@ class InicioActivity : Activity() {
     }
 
     companion object {
+        /** Quem o Android abre no botão Início: "com.pacote/.Activity" (ResolverActivity = ninguém escolhido). */
+        fun inicioPadrao(c: Context): String = try {
+            val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            c.packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.let { "${it.packageName}/${it.name}" } ?: "?"
+        } catch (e: Exception) { "erro: ${e.message}" }
+
         /** Liga a opção "tela inicial" só no rádio (no celular ela fica desligada). */
         fun ajustarLauncher(c: Context) {
             Prefs.ajustarIcone(c)

@@ -43,6 +43,9 @@ class RadioService : Service() {
         iniciarServidor()
         GpsRadio.iniciar(this)
         Midia.iniciar(this)
+        Midia.retomar(this)
+        // O rádio "dorme" quando desliga a chave: ao acordar, a tela liga de novo.
+        try { registerReceiver(acordou, android.content.IntentFilter(Intent.ACTION_SCREEN_ON)) } catch (_: Exception) {}
         Radares.iniciar(this)
         Obd.iniciar(this)
         Viagem.iniciar(this)
@@ -104,7 +107,12 @@ class RadioService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 
+    private val acordou = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) { Midia.retomar(c) }
+    }
+
     override fun onDestroy() {
+        try { unregisterReceiver(acordou) } catch (_: Exception) {}
         principal.removeCallbacksAndMessages(null)
         Obd.parar()
         ServidorPc.parar()

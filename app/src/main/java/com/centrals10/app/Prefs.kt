@@ -133,6 +133,12 @@ object Prefs {
     /** Rádio: avisos do carro (porta aberta andando, seta esquecida, luzes acesas), espiando a carroceria. */
     fun avisosCarro(c: Context): Boolean = sp(c).getBoolean("avisos_carro", true)
     fun setAvisosCarro(c: Context, v: Boolean) = sp(c).edit().putBoolean("avisos_carro", v).apply()
+    /** Rádio: ao ligar, continuar a música que estava tocando quando o carro desligou. */
+    fun continuarMusica(c: Context): Boolean = sp(c).getBoolean("continuar_musica", true)
+    fun setContinuarMusica(c: Context, v: Boolean) = sp(c).edit().putBoolean("continuar_musica", v).apply()
+    /** Rádio: estava tocando ao desligar? (app da música e se tocava) */
+    fun musicaAoDesligar(c: Context): Pair<String?, Boolean> = sp(c).getString("musica_app", null) to sp(c).getBoolean("musica_tocava", false)
+    fun setMusicaAoDesligar(c: Context, app: String?, tocava: Boolean) = sp(c).edit().putString("musica_app", app).putBoolean("musica_tocava", tocava).apply()
     /** Rádio: deixar o PC da rede de casa baixar os registros e mandar comandos de leitura (porta 47822). */
     fun acessoPc(c: Context): Boolean = sp(c).getBoolean("acesso_pc", true)
     fun setAcessoPc(c: Context, v: Boolean) = sp(c).edit().putBoolean("acesso_pc", v).apply()

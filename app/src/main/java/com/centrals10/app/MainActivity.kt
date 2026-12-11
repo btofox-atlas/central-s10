@@ -207,6 +207,10 @@ class MainActivity : Activity() {
         botao(if (Spotify.logado(this)) "Spotify conectado (entrar de novo)" else "Entrar no Spotify") {
             startActivity(Intent(this, SpotifyLoginActivity::class.java))
         }
+        val continuar = Prefs.continuarMusica(this)
+        botao("Continuar a música ao ligar o carro: " + if (continuar) "SIM" else "NÃO") {
+            Prefs.setContinuarMusica(this, !continuar); montar()
+        }
         if (s10) botao("Teste: microfone, voz e Spotify") { startActivity(Intent(this, TesteMidiaActivity::class.java)) }
         if (s10) {
             botao("Modo escuta (portas, luzes, pneus)") { startActivity(Intent(this, EscutaActivity::class.java)) }
