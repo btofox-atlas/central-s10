@@ -137,6 +137,8 @@ class RadioService : Service() {
                 val msg = JSONObject(linha)
                 when (msg.optString("tipo")) {
                     "ping" -> resposta.put("ok", true)
+                    "btteste" -> { BtTeste.iniciar(this, true, msg.optInt("s", 90)); resposta.put("ok", true) }
+                    "btteste-log" -> resposta.put("ok", true).put("log", BtTeste.texto())
                     "destino" -> {
                         val d = Destino.deJson(msg)
                         Prefs.setUltimoDestino(this, d.paraJson().toString())

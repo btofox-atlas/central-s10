@@ -524,6 +524,7 @@ class MainActivity : Activity() {
                 }) { info.text = it }
             },
             info,
+            Estilo.linha(this, "Testar Bluetooth com o rádio", "Teste: o controle de música funcionaria sem Wi-Fi?", "›") { testarBluetooth() },
             Estilo.linha(this, "Avançado", "IP do rádio manual", "▾") { avancado.visibility = if (avancado.visibility == View.GONE) View.VISIBLE else View.GONE },
             avancado,
         )
@@ -582,6 +583,36 @@ class MainActivity : Activity() {
     /** Caixinha para trocar o conteúdo depois (estado do rádio que chega da rede). */
     private inner class FrameLayoutBox : android.widget.FrameLayout(this@MainActivity) {
         fun mostrar(v: View) { removeAllViews(); addView(v) }
+    }
+
+    /** Teste v0.73: celular e rádio se acham pelo Bluetooth (BLE)? Ver BtTeste. */
+    private fun testarBluetooth() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            val faltam = listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
+                Manifest.permission.BLUETOOTH_ADVERTISE).filterNot { tem(it) }
+            if (faltam.isNotEmpty()) { requestPermissions(faltam.toTypedArray(), 7); return }
+        }
+        val tx = TextView(this).apply { setTextColor(Estilo.TEXTO); textSize = 13f; setPadding(E(18f), E(12f), E(18f), E(12f)) }
+        val rolar = android.widget.ScrollView(this).apply { addView(tx) }
+        var radioLog = ""
+        var celLog = "Começando…"
+        fun mostrar() { tx.text = celLog + if (radioLog.isNotBlank()) "\n\n--- NO RÁDIO ---\n$radioLog" else ""; rolar.post { rolar.fullScroll(View.FOCUS_DOWN) } }
+        BtTeste.aoMudar = { celLog = it; mostrar() }
+        val dlg = android.app.AlertDialog.Builder(this).setTitle("Teste Bluetooth (90 s)").setView(rolar)
+            .setPositiveButton("Fechar", null).create()
+        dlg.setOnDismissListener { BtTeste.aoMudar = null; BtTeste.parar(this, "fechado") }
+        dlg.show()
+        Thread {
+            val avisou = try { Rede.enviar(this, JSONObject().put("tipo", "btteste").put("s", 90)).optBoolean("ok") } catch (_: Exception) { false }
+            runOnUiThread {
+                if (!avisou) { radioLog = "Não consegui avisar o rádio pelo Wi-Fi: o teste no rádio não começou."; mostrar() }
+                BtTeste.iniciar(this, false, 80)
+            }
+            if (avisou) for (i in 1..9) {
+                Thread.sleep(10_000)
+                try { radioLog = Rede.enviar(this, JSONObject().put("tipo", "btteste-log")).optString("log"); runOnUiThread { mostrar() } } catch (_: Exception) { }
+            }
+        }.start()
     }
 
     private fun tem(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
