@@ -289,7 +289,7 @@ class MainActivity : Activity() {
         raiz.setPadding(E(16f), E(20f), E(16f), E(24f))
         nav.visibility = View.VISIBLE
         montarNav()
-        when (aba) { "ajustes" -> ajustesCelular(); "musica" -> musicaCelular(); else -> inicioCelular() }
+        when (aba) { "ajustes" -> ajustesCelular(); "musica" -> musicaCelular(); "volume" -> volumeCelular(); else -> inicioCelular() }
     }
 
     private fun montarNav() {
@@ -302,6 +302,7 @@ class MainActivity : Activity() {
         }.also { nav.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) }
         item("inicio", "casa", "Início")
         item("musica", "musica", "Música")
+        item("volume", "volMais", "Volume")
         item("ajustes", "ajustes", "Ajustes")
     }
 
@@ -449,6 +450,78 @@ class MainActivity : Activity() {
             }
             r.optJSONObject("r") ?: JSONObject()
         }, { cb -> Fala.pedir(this, cb) }, remoto = true))
+    }
+
+    /** Aba Volume (v0.79): todos os volumes do Android do rádio. Ver Volumes.kt. */
+    private fun volumeCelular() {
+        raiz.addView(Estilo.texto(this, "Volume do rádio", Estilo.T_TITULO, Estilo.TEXTO, true).apply { setPadding(0, 0, 0, E(12f)) })
+        val status = Estilo.texto(this, "Perguntando ao rádio…", Estilo.T_CORPO, Estilo.TEXTO2).apply { setPadding(E(4f), 0, 0, E(10f)) }
+        raiz.addView(status)
+        val cartoes = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        raiz.addView(cartoes)
+        raiz.addView(Estilo.texto(this, "Esses são os volumes do Android do rádio. O volume geral (botão da multimídia) é " +
+            "controlado pela própria multimídia e ainda não foi encontrado.", Estilo.T_LEGENDA, Estilo.TEXTO2).apply { setPadding(E(4f), E(4f), E(4f), 0) })
+        val barras = HashMap<Int, Pair<android.widget.SeekBar, TextView>>()
+
+        fun pedir(msg: JSONObject) {
+            Thread {
+                val (r, e) = try { Rede.enviar(this, msg) to null } catch (x: Exception) { null to (x.message ?: x.toString()) }
+                runOnUiThread {
+                    if (aba != "volume") return@runOnUiThread
+                    if (r == null || !r.has("volumes")) {
+                        status.text = e ?: if (r?.optString("erro")?.contains("desconhecido") == true) "Atualize o Central no rádio." else (r?.optString("erro") ?: "O rádio não respondeu.")
+                        status.setTextColor(Estilo.AMBAR); return@runOnUiThread
+                    }
+                    status.text = if (r.optBoolean("ok", true)) "Mexa nas barras ou toque em − / +." else r.optString("erro")
+                    status.setTextColor(if (r.optBoolean("ok", true)) Estilo.TEXTO2 else Estilo.AMBAR)
+                    val l = r.getJSONArray("volumes")
+                    for (i in 0 until l.length()) {
+                        val v = l.getJSONObject(i)
+                        val id = v.getInt("id")
+                        val existente = barras[id]
+                        if (existente != null) {
+                            existente.first.max = v.getInt("max"); existente.first.progress = v.getInt("vol")
+                            existente.second.text = "${v.getInt("vol")} / ${v.getInt("max")}"
+                            continue
+                        }
+                        val c = Estilo.cartao(this)
+                        val topo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                        val nomes = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                        nomes.addView(Estilo.texto(this, v.getString("nome"), Estilo.T_SUB, Estilo.TEXTO, true))
+                        nomes.addView(Estilo.texto(this, v.getString("desc"), Estilo.T_LEGENDA, Estilo.TEXTO2))
+                        topo.addView(nomes, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                        val valor = Estilo.texto(this, "${v.getInt("vol")} / ${v.getInt("max")}", Estilo.T_SUB, Estilo.AZUL, true)
+                        topo.addView(valor)
+                        c.addView(topo)
+                        val linha = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                        val barra = android.widget.SeekBar(this).apply {
+                            max = v.getInt("max"); progress = v.getInt("vol")
+                            progressTintList = android.content.res.ColorStateList.valueOf(Estilo.AZUL)
+                            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Estilo.LINHA)
+                            thumbTintList = android.content.res.ColorStateList.valueOf(Estilo.TEXTO)
+                            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                                override fun onProgressChanged(s: android.widget.SeekBar, p: Int, u: Boolean) { if (u) valor.text = "$p / ${s.max}" }
+                                override fun onStartTrackingTouch(s: android.widget.SeekBar) {}
+                                override fun onStopTrackingTouch(s: android.widget.SeekBar) {
+                                    pedir(JSONObject().put("tipo", "volumeDef").put("id", id).put("valor", s.progress))
+                                }
+                            })
+                        }
+                        linha.addView(BotaoIcone(this, "volMenos", Estilo.TEXTO).apply {
+                            setOnClickListener { pedir(JSONObject().put("tipo", "volumeDef").put("id", id).put("passo", -1)) } },
+                            LinearLayout.LayoutParams(E(52f), E(52f)))
+                        linha.addView(barra, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                        linha.addView(BotaoIcone(this, "volMais", Estilo.TEXTO).apply {
+                            setOnClickListener { pedir(JSONObject().put("tipo", "volumeDef").put("id", id).put("passo", 1)) } },
+                            LinearLayout.LayoutParams(E(52f), E(52f)))
+                        c.addView(linha)
+                        cartoes.addView(c, Estilo.lpCartao(this))
+                        barras[id] = barra to valor
+                    }
+                }
+            }.start()
+        }
+        pedir(JSONObject().put("tipo", "volumes"))
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

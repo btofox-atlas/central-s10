@@ -147,6 +147,9 @@ class RadioService : Service() {
                 when (msg.optString("tipo")) {
                     "ping" -> resposta.put("ok", true)
                     "gps" -> { GpsRadio.receber(msg); resposta.put("ok", true) }
+                    "volumes" -> return Volumes.ler(this).put("versao", BuildConfig.VERSION_NAME).put("carro", Prefs.carro(this))
+                    "volumeDef" -> return Volumes.definir(this, msg.optInt("id"), msg.optInt("valor", -1), msg.optInt("passo"))
+                        .put("versao", BuildConfig.VERSION_NAME).put("carro", Prefs.carro(this))
                     "btteste" -> { BtTeste.iniciar(this, true, msg.optInt("s", 90)); resposta.put("ok", true) }
                     "btteste-log" -> resposta.put("ok", true).put("log", BtTeste.texto())
                     "destino" -> {
