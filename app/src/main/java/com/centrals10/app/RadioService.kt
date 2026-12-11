@@ -45,6 +45,7 @@ class RadioService : Service() {
         iniciarServidor()
         GpsRadio.iniciar(this)
         Midia.iniciar(this)
+        Midia.voltarParaCentral = { voltarParaCentral(forcar = true) }
         Midia.retomar(this)
         // O rádio "dorme" quando desliga a chave: ao acordar, a tela liga de novo.
         try { registerReceiver(acordou, android.content.IntentFilter().apply {
@@ -123,17 +124,17 @@ class RadioService : Service() {
         }
     }
 
-    private fun voltarParaCentral() {
+    private fun voltarParaCentral(forcar: Boolean = false) {
         if (Prefs.modo(this) != Prefs.MODO_RADIO) return
         if (!InicioActivity.inicioPadrao(this).startsWith(packageName)) return
         Diario.anotar("voltar para a Central: telas na frente=$telasNaFrente início=${InicioActivity.inicioPadrao(this).substringAfterLast('.')}")
-        if (telasNaFrente > 0) return            // já tem uma tela da Central na frente
+        if (telasNaFrente > 0 && !forcar) return  // já tem uma tela da Central na frente
         abrirTela(Intent(this, InicioActivity::class.java))
     }
 
     @Volatile private var telasNaFrente = 0
     private val contarTelas = object : android.app.Application.ActivityLifecycleCallbacks {
-        override fun onActivityResumed(a: android.app.Activity) { telasNaFrente++ }
+        override fun onActivityResumed(a: android.app.Activity) { telasNaFrente++; Diario.anotar("tela: ${a.javaClass.simpleName}") }
         override fun onActivityPaused(a: android.app.Activity) { if (telasNaFrente > 0) telasNaFrente-- }
         override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
         override fun onActivityStarted(a: android.app.Activity) {}
