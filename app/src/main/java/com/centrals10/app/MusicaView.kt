@@ -157,6 +157,8 @@ class MusicaView(
         emFundo(JSONObject().put("acao", "estado")) { r, e ->
             if (e != null) { mostrarStatus(e, Estilo.AMBAR); return@emFundo }
             mostrar(r ?: return@emFundo)
+            val aviso = r.optString("aviso")
+            if (aviso.isNotBlank()) mostrarStatus(aviso, Estilo.AMBAR)
         }
     }
 

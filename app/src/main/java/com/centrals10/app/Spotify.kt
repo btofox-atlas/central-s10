@@ -295,6 +295,31 @@ object Spotify {
         if (acao == "entrar") { abrirLogin(app); return JSONObject().put("ok", true) }
         if (acao == "sair") { sair(app); return JSONObject().put("ok", true) }
         if (lerRefresh() == null) return JSONObject().put("logado", false)
+        return try { comandoWeb(m, acao) } catch (e: java.io.IOException) {
+            // Rádio sem internet (Wi-Fi desligado, Starlink caiu): o básico vai pelo controle de mídia do próprio rádio.
+            semInternet(acao)
+        }
+    }
+
+    const val SEM_INTERNET = "O rádio está sem internet: só tocar, pausar e pular funcionam (pelo próprio rádio)."
+
+    private fun semInternet(acao: String): JSONObject {
+        when (acao) {
+            "estado" -> {
+                val r = JSONObject().put("logado", true).put("tocando", Midia.tocando).put("pos", Midia.posicao).put("aviso", SEM_INTERNET)
+                Midia.titulo?.let { r.put("musica", JSONObject().put("t", it).put("a", Midia.artista ?: "").put("dur", Midia.duracao)) }
+                if (Midia.titulo == null) r.put("parado", true)
+                return r
+            }
+            "play" -> if (!Midia.tocando) Midia.acao("play")
+            "pause" -> if (Midia.tocando) Midia.acao("play")
+            "proxima", "anterior" -> Midia.acao(acao)
+            else -> throw Erro(503, SEM_INTERNET)
+        }
+        return ok()
+    }
+
+    private fun comandoWeb(m: JSONObject, acao: String): JSONObject {
         return when (acao) {
             "estado" -> estado()
             "play" -> { noAparelho("PUT", "/me/player/play"); ok() }
