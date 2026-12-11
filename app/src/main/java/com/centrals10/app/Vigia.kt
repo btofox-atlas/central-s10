@@ -113,14 +113,26 @@ object Vigia {
 
     // ---------- Avisos do carro (rede da carroceria) ----------
     @Volatile private var setaDesde = 0L
+    @Volatile private var paradoHora = 0L   // última espiada com o carro parado
 
     /** Chamado depois de cada espiada na carroceria. */
     fun carroceria(c: Context, e: Carroceria.Estado, vel: Double?) {
         val agora = System.currentTimeMillis()
         val v = vel ?: 0.0
-        e.portaAberta()?.let { p ->
-            // Só confia se a porta abriu há pouco (se perdi o "fechou", não quero alarme falso).
-            if (v > 8 && agora - e.portaHora < 10 * 60_000L) anotar(c, "porta_andando", "Porta ${Carroceria.NOMES_PORTAS[p]} aberta com o carro andando!", true, 1, falar = true)
+        if (v < 3) paradoHora = agora
+        // A porta só manda mensagem quando MUDA. Se o "fechou" chegou enquanto o app lia o motor, ele se perde
+        // e a porta fica "aberta" para sempre. Por isso:
+        //  - porta que ABRIU com o carro já andando (mensagem depois da última vez parado) = alarme de verdade;
+        //  - porta que ficou "aberta" desde quando estava parado e o carro saiu andando = o "fechou" se perdeu:
+        //    volta para "não sei" (o painel do carro avisa se ela estiver aberta mesmo).
+        if (v > 8) for (p in e.portas.indices) {
+            if (e.portas[p] != true) continue
+            if (e.portaHora > paradoHora)
+                anotar(c, "porta_andando", "Porta ${Carroceria.NOMES_PORTAS[p]} aberta com o carro andando!", true, 1, falar = true)
+            else {
+                e.portas[p] = null
+                anotar(c, "porta_duvida", "Porta ${Carroceria.NOMES_PORTAS[p]} ficou como aberta, mas o carro saiu andando: o aviso de fechada se perdeu", false, 0)
+            }
         }
         // Seta piscando sem parar, com o carro andando rápido (o pisca-alerta não conta).
         val piscando = agora - e.piscaHora < 2500 && !e.alerta
