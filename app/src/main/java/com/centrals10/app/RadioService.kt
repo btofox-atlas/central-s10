@@ -38,6 +38,8 @@ class RadioService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        Diario.iniciar(this)
+        Diario.anotar("serviço criado (versão ${BuildConfig.VERSION_NAME}, ligado há ${android.os.SystemClock.elapsedRealtime() / 1000} s)")
         criarCanal(this)
         comecarPrimeiroPlano()
         iniciarServidor()
@@ -45,8 +47,10 @@ class RadioService : Service() {
         Midia.iniciar(this)
         Midia.retomar(this)
         // O rádio "dorme" quando desliga a chave: ao acordar, a tela liga de novo.
-        try { registerReceiver(acordou, android.content.IntentFilter(Intent.ACTION_SCREEN_ON)) } catch (_: Exception) {}
+        try { registerReceiver(acordou, android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SHUTDOWN) }) } catch (_: Exception) {}
         application.registerActivityLifecycleCallbacks(contarTelas)
+        principal.postDelayed({ voltarParaCentral() }, 6_000L)   // rádio acabou de ligar (ou o app reiniciou)
         Radares.iniciar(this)
         Obd.iniciar(this)
         Viagem.iniciar(this)
@@ -110,6 +114,8 @@ class RadioService : Service() {
 
     private val acordou = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
+            Diario.anotar("sistema: ${i.action?.substringAfterLast('.')}")
+            if (i.action != Intent.ACTION_SCREEN_ON) return
             Midia.retomar(c)
             // O sistema do rádio abre a tela de fábrica ao acordar (e mostra "defina a inicialização padrão"),
             // mesmo com a Central escolhida como Início. Então a Central volta para a frente sozinha.
@@ -120,6 +126,7 @@ class RadioService : Service() {
     private fun voltarParaCentral() {
         if (Prefs.modo(this) != Prefs.MODO_RADIO) return
         if (!InicioActivity.inicioPadrao(this).startsWith(packageName)) return
+        Diario.anotar("voltar para a Central: telas na frente=$telasNaFrente início=${InicioActivity.inicioPadrao(this).substringAfterLast('.')}")
         if (telasNaFrente > 0) return            // já tem uma tela da Central na frente
         abrirTela(Intent(this, InicioActivity::class.java))
     }

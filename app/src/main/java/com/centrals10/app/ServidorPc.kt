@@ -87,6 +87,7 @@ object ServidorPc {
                         "/ajustes" -> texto(200, SinaisCentral.foto(app))
                         "/btteste" -> { BtTeste.iniciar(app, true, (q["s"] ?: "90").toIntOrNull() ?: 90); texto(200, "teste Bluetooth ligado") }
                         "/btlog" -> texto(200, BtTeste.texto())
+                        "/diario" -> texto(200, Diario.texto())
                         "/escuta" -> texto(200, Obd.escutaRemota(q["p"] ?: "", (q["s"] ?: "10").toIntOrNull() ?: 10))
                         else -> texto(200, "Central S10 - acesso pelo PC (só leitura)\n" +
                             "/estado  /arquivos  /arquivo?n=NOME  /cmd?c=ATI;STI  /escuta?p=61&s=10\n")

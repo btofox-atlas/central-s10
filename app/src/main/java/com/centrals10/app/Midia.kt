@@ -65,15 +65,17 @@ object Midia {
         val pm = c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
         val ctl = controle ?: return@Runnable            // sem app de música aberto: não sei de nada
         if (SystemClock.elapsedRealtime() < retomandoAte) return@Runnable
-        if (!tocando && pm.isInteractive) Prefs.setMusicaAoDesligar(c, ctl.packageName, false)
+        if (!tocando && pm.isInteractive) { Prefs.setMusicaAoDesligar(c, ctl.packageName, false); Diario.anotar("música: parada (guardado)") }
     }
     private var retomandoAte = 0L
 
     private fun guardar() {
         val c = app ?: return
         h.removeCallbacks(guardarParado)
-        if (tocando) Prefs.setMusicaAoDesligar(c, controle?.packageName, true)
-        else h.postDelayed(guardarParado, 20_000L)
+        if (tocando) {
+            if (Prefs.musicaAoDesligar(c) != (controle?.packageName to true)) Diario.anotar("música: tocando ${controle?.packageName} (guardado)")
+            Prefs.setMusicaAoDesligar(c, controle?.packageName, true)
+        } else h.postDelayed(guardarParado, 20_000L)
     }
 
     /** Rádio ligou (ou acordou): se a música tocava quando desligou, manda continuar. */
@@ -87,11 +89,13 @@ object Midia {
     private fun tentarRetomar(c: Context) {
         if (!Prefs.continuarMusica(c)) return
         val (pacote, tocava) = Prefs.musicaAoDesligar(c)
-        if (!tocava || pacote == null) return
         if (!ligado) iniciar(c)
+        Diario.anotar("retomar: guardado=$pacote tocava=$tocava sessão=${controle?.packageName} tocando=$tocando permissão=${AvisosService.permitido(c)}")
+        if (!tocava || pacote == null) return
         if (tocando) return
         val ctl = controle
-        if (ctl != null && ctl.packageName == pacote) { ctl.transportControls.play(); return }
+        if (ctl != null && ctl.packageName == pacote) { ctl.transportControls.play(); Diario.anotar("retomar: play pela sessão"); return }
+        Diario.anotar("retomar: tecla tocar para $pacote")
         // O app da música ainda não abriu a sessão: manda a tecla "tocar" direto para ele.
         val t = SystemClock.uptimeMillis()
         for (acao in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) try {
