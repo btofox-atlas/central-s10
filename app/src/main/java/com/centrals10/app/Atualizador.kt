@@ -39,7 +39,8 @@ object Atualizador {
         con.setRequestProperty("Accept", "application/vnd.github+json")
         con.setRequestProperty("User-Agent", "CentralS10")
         try {
-            if (con.responseCode != 200) return null
+            // 403 = limite da API do GitHub (60 por hora por endereço de internet, somado entre rádio, celular e TR4).
+            if (con.responseCode != 200) return verificarPelaPagina(teste)
             val texto = con.inputStream.bufferedReader().readText()
             val lista = if (teste) org.json.JSONArray(texto).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
                         else listOf(JSONObject(texto))
@@ -60,6 +61,33 @@ object Atualizador {
             }
             return melhor
         } finally { con.disconnect() }
+    }
+
+    /**
+     * Reserva sem a API (não tem o limite de 60/hora): canal de teste lê o feed releases.atom (todas, com pré-versões);
+     * estável segue o redirecionamento de releases/latest. O .apk sempre se chama central-s10.apk.
+     */
+    private fun verificarPelaPagina(teste: Boolean): Versao? {
+        val base = "https://github.com/${BuildConfig.REPO_GITHUB}"
+        fun abrir(u: String) = (URL(u).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8000; readTimeout = 8000; setRequestProperty("User-Agent", "CentralS10")
+        }
+        val codigo: Int
+        var nome = ""
+        if (teste) {
+            val con = abrir("$base/releases.atom")
+            val texto = try { if (con.responseCode != 200) return null; con.inputStream.bufferedReader().readText() } finally { con.disconnect() }
+            val achados = Regex("""tag/v(\d+)[\s\S]*?<title>([^<]*)</title>""").findAll(texto)
+                .map { (it.groupValues[1].toIntOrNull() ?: 0) to it.groupValues[2] }.toList()
+            val m = achados.maxByOrNull { it.first } ?: return null
+            codigo = m.first; nome = m.second
+        } else {
+            val con = abrir("$base/releases/latest").apply { instanceFollowRedirects = false }
+            val loc = try { con.responseCode; con.getHeaderField("Location") ?: return null } finally { con.disconnect() }
+            codigo = Regex("""tag/v(\d+)""").find(loc)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        }
+        if (codigo <= BuildConfig.VERSION_CODE) return null
+        return Versao(codigo, nome.ifBlank { "v$codigo" }, "$base/releases/download/v$codigo/central-s10.apk", "")
     }
 
     /** Pode instalar atualizações? (permissão "instalar apps desconhecidos" para este app) */
