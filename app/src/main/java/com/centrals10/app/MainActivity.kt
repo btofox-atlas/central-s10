@@ -127,12 +127,76 @@ class MainActivity : Activity() {
     }
 
     // ---------- Rádio ----------
-    private fun telaRadio() {
-        titulo("Central ${Prefs.nomeCarro(this)} · Rádio")
-        val ip = Rede.meuIp()
-        texto(if (ip != null) "Esperando destinos do celular\nIP deste rádio: $ip" else "Sem Wi-Fi: conecte o rádio na internet")
-        val s10 = Prefs.ehS10(this)
+    /** Seção aberta nos ajustes do rádio (null = lista de seções). */
+    private var paginaRadio: String? = null
 
+    private fun abrirPagina(p: String?) {
+        paginaRadio = p; montar()
+        (raiz.parent as? ScrollView)?.scrollTo(0, 0)
+    }
+
+    @Deprecated("")
+    override fun onBackPressed() {
+        if (Prefs.modo(this) == Prefs.MODO_RADIO && paginaRadio != null) abrirPagina(null)
+        else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    /** Linha do menu: ícone, nome, como está agora e "›". */
+    private fun itemMenu(icone: String, nome: String, resumo: String, pagina: String) {
+        val l = Estilo.linha(this, nome, resumo) { abrirPagina(pagina) }
+        ((l.getChildAt(0) as? LinearLayout)?.getChildAt(0) as? TextView)?.let { Icones.antes(it, icone, Estilo.AZUL) }
+        l.background = Estilo.fundoCartao(this, Estilo.CARTAO, 12f)
+        l.setPadding(dp(16), dp(10), dp(16), dp(10))
+        raiz.addView(l, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+    }
+
+    private fun telaRadio() {
+        val s10 = Prefs.ehS10(this)
+        val p = paginaRadio
+        if (p == null) { menuRadio(s10); return }
+        val nomes = mapOf("carro" to "Carro e tela inicial", "waze" to "Waze, rota e radares", "gps" to "GPS do celular",
+            "obd" to "OBD (adaptador do carro)", "internet" to "Internet do celular pelo Bluetooth", "avisos" to "Avisos do celular (WhatsApp)",
+            "musica" to "Música e voz", "permissoes" to "Permissões", "app" to "Atualização e app")
+        botaoPequeno("‹  Voltar") { abrirPagina(null) }.also {
+            raiz.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
+        titulo(nomes[p] ?: "Ajustes")
+        when (p) {
+            "carro" -> paginaCarro(s10)
+            "waze" -> paginaWaze(s10)
+            "gps" -> paginaGps()
+            "obd" -> paginaObd(s10)
+            "internet" -> paginaInternet()
+            "avisos" -> paginaAvisos()
+            "musica" -> paginaMusica(s10)
+            "permissoes" -> paginaPermissoes()
+            "app" -> rodape()
+        }
+    }
+
+    private fun menuRadio(s10: Boolean) {
+        titulo("Central ${Prefs.nomeCarro(this)} · Ajustes")
+        val ip = Rede.meuIp()
+        texto(if (ip != null) "Rádio no Wi-Fi · IP $ip" else "Sem Wi-Fi: conecte o rádio na internet")
+        versaoNova?.let { v -> botao("Atualizar para ${v.nome}") { atualizar(v) } }
+
+        val sobrepor = Settings.canDrawOverlays(this); val instalar = Atualizador.podeInstalar(this)
+        val faltam = listOf(sobrepor, instalar).count { !it }
+        itemMenu("central", "Carro e tela inicial", (if (s10) "S10" else "TR4 / outro") + " · escolher a tela inicial", "carro")
+        itemMenu("waze", "Waze, rota e radares", "Rota no " + (if (Prefs.appNav(this) == Prefs.NAV_MAPS) "Google Maps" else "Waze") +
+            " · radares: " + when (Prefs.radarModo(this)) { Prefs.RADAR_SEMPRE -> "todos"; Prefs.RADAR_NAO -> "desligado"; else -> "só acima do limite" }, "waze")
+        itemMenu("destino", "GPS do celular", textoGpsRadio(), "gps")
+        itemMenu("obd", "OBD (adaptador do carro)", Obd.estado, "obd")
+        itemMenu("bluetooth", "Internet do celular pelo Bluetooth", InternetBt.estado, "internet")
+        itemMenu("msg", "Avisos do celular (WhatsApp)", "Ler em voz alta: " + (if (Prefs.avisoVoz(this)) "SIM" else "NÃO") +
+            " · mãos livres: " + (if (Prefs.maosLivres(this)) "SIM" else "NÃO"), "avisos")
+        itemMenu("musica", "Música e voz", "Spotify " + (if (Spotify.logado(this)) "conectado" else "não conectado") +
+            (if (s10) " · assistente NAVI" else ""), "musica")
+        itemMenu("ok", "Permissões", if (faltam == 0) "Tudo certo" else "Falta $faltam", "permissoes")
+        itemMenu("baixar", "Atualização e app", "Versão ${BuildConfig.VERSION_NAME}" + (versaoNova?.let { " · nova: ${it.nome}" } ?: ""), "app")
+    }
+
+    private fun paginaCarro(s10: Boolean) {
         secao("Qual é o carro")
         linha(
             botaoPequeno((if (s10) "● " else "○ ") + "S10") { trocarCarro(Prefs.CARRO_S10) },
@@ -153,28 +217,37 @@ class MainActivity : Activity() {
         botao((if (musica) "✓ " else "") + "Deixar a tela inicial controlar a música") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
+    }
+
+    private fun paginaWaze(s10: Boolean) {
+        secao("Abrir a rota no")
+        val nav = Prefs.appNav(this)
+        linha(
+            botaoPequeno((if (nav == Prefs.NAV_WAZE) "● " else "○ ") + "Waze") { Prefs.setAppNav(this, Prefs.NAV_WAZE); montar() },
+            botaoPequeno((if (nav == Prefs.NAV_MAPS) "● " else "○ ") + "Google Maps") { Prefs.setAppNav(this, Prefs.NAV_MAPS); montar() },
+        )
+        if (Prefs.ultimoDestino(this) != null) botao("↩  Abrir o último destino de novo") { abrirUltimo() }
 
         if (s10) {
-        secao("Waze em cima, S10 embaixo")
-        texto("Os destinos (do celular, das mensagens ou do botão Destino) abrem o Waze na metade de cima da tela. " +
-            "A tela inicial da S10 se ajusta embaixo. Para fechar o Waze: botão de apps recentes e arrastar o Waze para o lado.")
-        botao("Abrir o Waze em cima agora") { TelaDividida.abrirWaze(this) }
-        if (TelaDividida.resultado.isNotBlank()) texto("Último teste: " + TelaDividida.resultado)
-        val uso = TelaDividida.temAcessoUso(this)
-        botao((if (uso) "✓ " else "") + "Deixar a tela inicial saber quando o Waze fecha (Acesso ao uso)") {
-            try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-        }
-        if (!uso) texto("Na lista, escolha Central S10 e ligue. Sem isso, toque em \"Mostrar a S10\" na tela inicial quando fechar o Waze.")
-        texto("O que este rádio aceita:\n" + TelaDividida.diagnostico(this))
-        if (!TelaDividida.flutuantePossivel(this)) {
-            texto("Para tentar a janela flutuante: toque abaixo, procure e LIGUE \"Ativar janelas de forma livre\" " +
-                "(ou \"Enable freeform windows\") e \"Forçar atividades a serem redimensionáveis\". Depois DESLIGUE e LIGUE o rádio e teste de novo.")
-            botao("Abrir as opções do desenvolvedor") {
-                try { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
-                catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            secao("Waze em cima, S10 embaixo")
+            texto("Os destinos (do celular, das mensagens ou do botão Destino) abrem o Waze na metade de cima da tela. " +
+                "A tela inicial da S10 se ajusta embaixo. Para fechar o Waze: botão de apps recentes e arrastar o Waze para o lado.")
+            botao("Abrir o Waze em cima agora") { TelaDividida.abrirWaze(this) }
+            if (TelaDividida.resultado.isNotBlank()) texto("Último teste: " + TelaDividida.resultado)
+            val uso = TelaDividida.temAcessoUso(this)
+            botao((if (uso) "✓ " else "") + "Deixar a tela inicial saber quando o Waze fecha (Acesso ao uso)") {
+                try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
             }
-        }
-
+            if (!uso) texto("Na lista, escolha Central S10 e ligue. Sem isso, toque em \"Mostrar a S10\" na tela inicial quando fechar o Waze.")
+            texto("O que este rádio aceita:\n" + TelaDividida.diagnostico(this))
+            if (!TelaDividida.flutuantePossivel(this)) {
+                texto("Para tentar a janela flutuante: toque abaixo, procure e LIGUE \"Ativar janelas de forma livre\" " +
+                    "(ou \"Enable freeform windows\") e \"Forçar atividades a serem redimensionáveis\". Depois DESLIGUE e LIGUE o rádio e teste de novo.")
+                botao("Abrir as opções do desenvolvedor") {
+                    try { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+                    catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                }
+            }
         }
 
         secao("Radares (reserva do Waze)")
@@ -184,79 +257,29 @@ class MainActivity : Activity() {
         botao((if (rm == Prefs.RADAR_SEMPRE) "● " else "○ ") + "Avisar todo radar (pode repetir o Waze)") { Prefs.setRadarModo(this, Prefs.RADAR_SEMPRE); montar() }
         botao((if (rm == Prefs.RADAR_NAO) "● " else "○ ") + "Desligado") { Prefs.setRadarModo(this, Prefs.RADAR_NAO); montar() }
         texto(Radares.situacao)
+    }
 
-        secao("Abrir a rota no")
-        val nav = Prefs.appNav(this)
-        linha(
-            botaoPequeno((if (nav == Prefs.NAV_WAZE) "● " else "○ ") + "Waze") { Prefs.setAppNav(this, Prefs.NAV_WAZE); montar() },
-            botaoPequeno((if (nav == Prefs.NAV_MAPS) "● " else "○ ") + "Google Maps") { Prefs.setAppNav(this, Prefs.NAV_MAPS); montar() },
-        )
-        if (Prefs.ultimoDestino(this) != null) botao("↩  Abrir o último destino de novo") { abrirUltimo() }
-
-        secao("Permissões (uma vez só)")
-        val sobrepor = Settings.canDrawOverlays(this)
-        botao((if (sobrepor) "✓ " else "1. ") + "Deixar abrir o mapa sozinho") {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-        }
-        val instalar = Atualizador.podeInstalar(this)
-        botao((if (instalar) "✓ " else "2. ") + "Deixar o app se atualizar") { startActivity(Atualizador.telaPermissao(this)) }
-
-        secao("GPS do celular")
+    private fun paginaGps() {
         statusGps = texto(textoGpsRadio())
-        botao((if (GpsRadio.recebendo) "✓ " else "3. ") + "Escolher o Central S10 como \"app de local fictício\"") {
+        botao((if (GpsRadio.recebendo) "✓ " else "") + "Escolher o Central S10 como \"app de local fictício\"") {
             try { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
         texto("Na tela que abrir, toque em \"Selecionar app de local fictício\" e escolha Central S10. " +
             "Assim o Waze usa o GPS do celular quando ele está no carro, e o do rádio quando não está.")
+    }
 
-        secao(if (s10) "OBD (vLinker)" else "OBD (ELM327 Bluetooth)")
-        texto(if (Obd.carroResponde) Obd.estado else if (Obd.conectado) Obd.estado else Obd.estado)
+    private fun paginaObd(s10: Boolean) {
+        texto(Obd.estado)
         botao("Abrir o painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
-        botao(if (Spotify.logado(this)) "Spotify conectado (entrar de novo)" else "Entrar no Spotify") {
-            startActivity(Intent(this, SpotifyLoginActivity::class.java))
-        }
+        val obdAuto = Prefs.obdAuto(this)
+        botao("Conectar sozinho no adaptador: " + if (obdAuto) "SIM" else "NÃO") { Prefs.setObdAuto(this, !obdAuto); montar() }
         if (s10) {
-            val tem = Atualizador.assistenteInstalado(this) && !Atualizador.assistenteDesatualizado(this)
-            botao(if (tem) "Assistente de voz (botão NAVI): instalado ✓ · escolher nos ajustes do rádio"
-                  else if (Atualizador.assistenteInstalado(this)) "Atualizar o Assistente S10 (botão NAVI)"
-                  else "Instalar o Assistente S10 (botão NAVI chama o assistente de voz)") {
-                if (tem) Atualizador.abrirAjustesRadio(this)
-                else if (!Atualizador.podeInstalar(this)) startActivity(Atualizador.telaPermissao(this))
-                else { Atualizador.instalarAssistente(this); android.widget.Toast.makeText(this, "Instalando… toque em Instalar se o Android pedir", android.widget.Toast.LENGTH_LONG).show() }
-            }
-        }
-        secao("Internet do celular pelo Bluetooth (quando o Wi-Fi cair)")
-        texto(InternetBt.estado)
-        botao("1. Parear o celular no Bluetooth do rádio") {
-            try { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-        }
-        texto("Na tela que abrir, toque em parear um novo aparelho e escolha o celular. No celular, aceite o pareamento.")
-        botao("2. Celular: " + (InternetBt.celular(this)?.name ?: "escolher")) {
-            val lista = InternetBt.pareados()
-            if (lista.isEmpty()) { android.widget.Toast.makeText(this, "Nenhum aparelho pareado ainda (passo 1)", android.widget.Toast.LENGTH_LONG).show(); return@botao }
-            android.app.AlertDialog.Builder(this).setTitle("Qual é o celular?")
-                .setItems(lista.map { (it.name ?: "?") + "  " + it.address }.toTypedArray()) { _, i -> Prefs.setNetBtAparelho(this, lista[i].address); montar() }
-                .show()
-        }
-        texto("3. No celular: Configurações > Conexões > Roteador Wi-Fi e ancoragem > Ancoragem Bluetooth: ligar (e deixar ligada).")
-        val netBt = Prefs.netBt(this)
-        botao("Usar a internet do celular quando o Wi-Fi cair: " + if (netBt) "SIM" else "NÃO") { Prefs.setNetBt(this, !netBt); montar() }
-        botao("Testar agora (liga por 1 minuto)") {
-            InternetBt.testar(this, 60)
-            android.widget.Toast.makeText(this, "Ligando a internet do celular por 1 minuto…", android.widget.Toast.LENGTH_LONG).show()
-        }
-        val continuar = Prefs.continuarMusica(this)
-        botao("Continuar a música ao ligar o carro: " + if (continuar) "SIM" else "NÃO") {
-            Prefs.setContinuarMusica(this, !continuar); montar()
-        }
-        if (s10) botao("Teste: microfone, voz e Spotify") { startActivity(Intent(this, TesteMidiaActivity::class.java)) }
-        if (s10) {
-            botao("Modo escuta (portas, luzes, pneus)") { startActivity(Intent(this, EscutaActivity::class.java)) }
             val avisosCarro = Prefs.avisosCarro(this)
             botao("Avisos do carro (porta aberta andando, seta esquecida, luzes acesas): " + if (avisosCarro) "SIM" else "NÃO") {
                 Prefs.setAvisosCarro(this, !avisosCarro); montar()
             }
+            botao("Modo escuta (portas, luzes, pneus)") { startActivity(Intent(this, EscutaActivity::class.java)) }
         } else {
             texto("Ligue a chave com o ELM327 na tomada OBD: o app procura o \"OBDII\" e conecta sozinho, sem precisar parear " +
                 "(se o adaptador pedir senha, o app tenta 1234, 0000, 6789, 1111 e 8888).")
@@ -265,10 +288,8 @@ class MainActivity : Activity() {
             }
             pedirBluetooth()
         }
-        val acessoPc = Prefs.acessoPc(this)
-        botao("Acesso pelo PC na rede de casa: " + if (acessoPc) "SIM" else "NÃO") { Prefs.setAcessoPc(this, !acessoPc); montar() }
-        val obdAuto = Prefs.obdAuto(this)
-        botao("Conectar sozinho no adaptador: " + if (obdAuto) "SIM" else "NÃO") { Prefs.setObdAuto(this, !obdAuto); montar() }
+
+        secao("Nome do adaptador")
         val campoObd = EditText(this).apply {
             hint = "Nome do adaptador"; setText(Prefs.obdNome(this@MainActivity))
             setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
@@ -277,11 +298,43 @@ class MainActivity : Activity() {
         botaoPequeno("Salvar nome do adaptador") {
             Prefs.setObdNome(this, campoObd.text.toString().trim().ifBlank { if (s10) "vLinker" else "OBD" }); montar()
         }.also { raiz.addView(it) }
-        texto("Os dados ficam registrados no rádio (pasta Android/data/com.centrals10.app/files/obd) para investigar o painel apagando.")
 
-        secao("Avisos do celular (WhatsApp…)")
+        if (s10) {
+            secao("Procurar o adaptador (teste)")
+            texto("Ligue o vLinker na tomada OBD com a chave ligada e toque abaixo. " +
+                "Mostra se o Android do rádio enxerga o adaptador (só procura, não mexe no carro).")
+            obdSaida = texto(obdTexto)
+            botao("Procurar adaptador OBD (15 s)") { buscarObd() }
+        }
+        texto("Os dados ficam registrados no rádio (pasta Android/data/com.centrals10.app/files/obd).")
+    }
+
+    private fun paginaInternet() {
+        texto(InternetBt.estado)
+        val netBt = Prefs.netBt(this)
+        botao("Usar a internet do celular quando o Wi-Fi cair: " + if (netBt) "SIM" else "NÃO") { Prefs.setNetBt(this, !netBt); montar() }
+        botao("Testar agora (liga por 1 minuto)") {
+            InternetBt.testar(this, 60)
+            android.widget.Toast.makeText(this, "Ligando a internet do celular por 1 minuto…", android.widget.Toast.LENGTH_LONG).show()
+        }
+        secao("Preparar (uma vez só)")
+        botao("1. Parear o celular no Bluetooth do rádio") {
+            try { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+        texto("Na tela que abrir, toque em parear um novo aparelho e escolha o celular. No celular, aceite o pareamento.")
+        botao("2. Celular: " + (InternetBt.celular(this)?.name ?: "escolher")) {
+            val lista = InternetBt.pareados()
+            if (lista.isEmpty()) { android.widget.Toast.makeText(this, "Nenhum aparelho pareado ainda (passo 1)", android.widget.Toast.LENGTH_LONG).show(); return@botao }
+            AlertDialog.Builder(this).setTitle("Qual é o celular?")
+                .setItems(lista.map { (it.name ?: "?") + "  " + it.address }.toTypedArray()) { _, i -> Prefs.setNetBtAparelho(this, lista[i].address); montar() }
+                .show()
+        }
+        texto("3. No celular: Configurações > Conexões > Roteador Wi-Fi e ancoragem > Ancoragem Bluetooth: ligar (e deixar ligada).")
+    }
+
+    private fun paginaAvisos() {
         texto("As mensagens aparecem numa pílula em cima da tela (embaixo do Waze no modo Waze). Tocar abre as respostas; segurar o dedo liga/desliga a leitura em voz alta" +
-            if (Settings.canDrawOverlays(this)) "." else " (precisa da permissão 1 acima).")
+            if (Settings.canDrawOverlays(this)) "." else " (precisa da permissão \"Deixar abrir o mapa sozinho\", em Permissões).")
         val mostrarTexto = Prefs.avisoTexto(this)
         botao("Mostrar o texto da mensagem: " + if (mostrarTexto) "SIM" else "NÃO (só quem mandou)") {
             Prefs.setAvisoTexto(this, !mostrarTexto); montar()
@@ -303,17 +356,38 @@ class MainActivity : Activity() {
                 .put("texto", "Assim aparecem as mensagens do celular. Toque para ver as respostas."), m)
             Pilulas.mostrar(this, Pilulas.Aviso("Seta ligada", "Exemplo de alerta do Vigia (atenção)", Pilulas.Nivel.ATENCAO, "seta"))
             Pilulas.mostrar(this, Pilulas.Aviso("Porta aberta andando", "Exemplo de perigo: só some no ✕", Pilulas.Nivel.PERIGO, "porta"))
-        }.also { raiz.addView(it) }
+        }.also { raiz.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) }) }
+    }
 
-        if (s10) {
-        secao("Adaptador OBD (teste)")
-        texto("Ligue o vLinker na tomada OBD com a chave ligada e toque abaixo. " +
-            "Mostra se o Android do rádio enxerga o adaptador (só procura, não mexe no carro).")
-        obdSaida = texto(obdTexto)
-        botao("Procurar adaptador OBD (15 s)") { buscarObd() }
+    private fun paginaMusica(s10: Boolean) {
+        botao(if (Spotify.logado(this)) "Spotify conectado (entrar de novo)" else "Entrar no Spotify") {
+            startActivity(Intent(this, SpotifyLoginActivity::class.java))
         }
+        val continuar = Prefs.continuarMusica(this)
+        botao("Continuar a música ao ligar o carro: " + if (continuar) "SIM" else "NÃO") {
+            Prefs.setContinuarMusica(this, !continuar); montar()
+        }
+        if (s10) {
+            secao("Assistente de voz (botão NAVI)")
+            val tem = Atualizador.assistenteInstalado(this) && !Atualizador.assistenteDesatualizado(this)
+            botao(if (tem) "Assistente S10 instalado ✓ · escolher nos ajustes do rádio"
+                  else if (Atualizador.assistenteInstalado(this)) "Atualizar o Assistente S10"
+                  else "Instalar o Assistente S10 (botão NAVI chama o assistente de voz)") {
+                if (tem) Atualizador.abrirAjustesRadio(this)
+                else if (!Atualizador.podeInstalar(this)) startActivity(Atualizador.telaPermissao(this))
+                else { Atualizador.instalarAssistente(this); android.widget.Toast.makeText(this, "Instalando… toque em Instalar se o Android pedir", android.widget.Toast.LENGTH_LONG).show() }
+            }
+            botao("Teste: microfone, voz e Spotify") { startActivity(Intent(this, TesteMidiaActivity::class.java)) }
+        }
+    }
 
-        rodape()
+    private fun paginaPermissoes() {
+        val sobrepor = Settings.canDrawOverlays(this)
+        botao((if (sobrepor) "✓ " else "") + "Deixar abrir o mapa sozinho (e mostrar as pílulas)") {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }
+        val instalar = Atualizador.podeInstalar(this)
+        botao((if (instalar) "✓ " else "") + "Deixar o app se atualizar") { startActivity(Atualizador.telaPermissao(this)) }
     }
 
     private fun textoGpsRadio(): String = when {
@@ -825,6 +899,10 @@ class MainActivity : Activity() {
         botaoPequeno("Receber versões de teste: " + if (teste) "SIM" else "NÃO (só as já testadas)") {
             Prefs.setCanalTeste(this, !teste); montar()
         }.also { raiz.addView(it) }
+        if (Prefs.modo(this) == Prefs.MODO_RADIO) {
+            val acessoPc = Prefs.acessoPc(this)
+            botao("Acesso pelo PC na rede de casa: " + if (acessoPc) "SIM" else "NÃO") { Prefs.setAcessoPc(this, !acessoPc); montar() }
+        }
         botaoPequeno("Trocar modo (celular/rádio)") { Prefs.setModo(this, null); montar() }.also { raiz.addView(it) }
     }
 
