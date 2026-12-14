@@ -16,7 +16,8 @@ if (-not (Test-Path '..\chaves\assinatura.properties')) { throw 'Falta a chave e
 # 1) Sobe o número da versão
 $props = Get-Content gradle.properties
 $codigo = [int](($props | Select-String '^versaoCodigo=(\d+)').Matches[0].Groups[1].Value) + 1
-$nome = "0.$codigo"
+# A partir do 101 a versão é 1.x (101 = 1.0, 102 = 1.1...)
+$nome = if ($codigo -ge 101) { "1.$($codigo - 101)" } else { "0.$codigo" }
 $props = $props -replace '^versaoCodigo=.*', "versaoCodigo=$codigo" -replace '^versaoNome=.*', "versaoNome=$nome"
 Set-Content gradle.properties $props -Encoding ascii
 
