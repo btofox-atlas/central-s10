@@ -88,7 +88,14 @@ object ServidorPc {
                         "/btteste" -> { BtTeste.iniciar(app, true, (q["s"] ?: "90").toIntOrNull() ?: 90); texto(200, "teste Bluetooth ligado") }
                         "/btlog" -> texto(200, BtTeste.texto())
                         "/diario" -> texto(200, Diario.texto())
-                        "/escuta" -> texto(200, Obd.escutaRemota(q["p"] ?: "", (q["s"] ?: "10").toIntOrNull() ?: 10))
+                        "/usos" -> texto(200, Investiga.usos(app, (q["h"] ?: "3").toIntOrNull() ?: 3))
+                        "/pacotes" -> texto(200, Investiga.pacotes(app))
+                        "/apk" -> {
+                            val f = Investiga.apk(app, q["p"] ?: "") ?: run { texto(404, "não achei / sem leitura"); return }
+                            saida.write("HTTP/1.0 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: ${f.length()}\r\nConnection: close\r\n\r\n".toByteArray())
+                            f.inputStream().use { it.copyTo(saida) }; saida.flush()
+                        }
+                        "/escuta" ->texto(200, Obd.escutaRemota(q["p"] ?: "", (q["s"] ?: "10").toIntOrNull() ?: 10))
                         else -> texto(200, "Central S10 - acesso pelo PC (só leitura)\n" +
                             "/estado  /arquivos  /arquivo?n=NOME  /cmd?c=ATI;STI  /escuta?p=61&s=10\n")
                     }

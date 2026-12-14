@@ -219,6 +219,13 @@ class InicioActivity : Activity() {
         // Sendo a tela inicial, "voltar" não sai dela.
     }
 
+    /** Investigação: anota no diário as teclas que chegam (botões do volante, voz). Não muda o que a tecla faz. */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0)
+            Diario.anotar("tecla: ${android.view.KeyEvent.keyCodeToString(event.keyCode)} (${event.keyCode}) scan=${event.scanCode}")
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onResume() {
         super.onResume()
         if (Prefs.ehS10(this) != s10) { recreate(); return }   // trocaram o carro nos ajustes
