@@ -44,6 +44,7 @@ object TelaDividida {
     /** O usuário tocou "mostrar a S10" (sai do modo Waze até abrir de novo). */
     @Volatile var dispensado = false
     private val NAVS = setOf(PKG_WAZE, "com.google.android.apps.maps")
+    val NAVS_PUB get() = NAVS
 
     /** O app tem o "Acesso ao uso" (para saber se o Waze está aberto)? */
     fun temAcessoUso(c: Context): Boolean = try {

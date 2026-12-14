@@ -33,6 +33,7 @@ import kotlin.concurrent.thread
 class AssistenteReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         Assistente.abrir(c)
+        Assistente.voltarDepois(c)
         resultCode = android.app.Activity.RESULT_OK
     }
 }
@@ -42,6 +43,7 @@ class AssistenteActivity : android.app.Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Assistente.abrir(this)
+        Assistente.voltarDepois(this)
         finish()
         overridePendingTransition(0, 0)
     }
@@ -63,6 +65,50 @@ object Assistente {
 
     private const val EXEMPLOS = "Exemplos: \"abre o portão\" · \"me leva para casa\" · \"tocar Legião Urbana\" · " +
         "\"quanto tem de diesel\" · \"como estão os pneus\" · \"aqui é minha casa\" · \"aqui é o barracão\""
+
+    /** Telas que o rádio põe no meio quando o NAVI é apertado (a tela de fábrica, que mostra o "defina a inicialização"). */
+    private val NO_MEIO = setOf("com.dofun.variety", "android", "com.android.systemui", Atualizador.PKG_ASSISTENTE)
+    private val hVolta = Handler(Looper.getMainLooper())
+
+    /**
+     * O NAVI passa pela tela de fábrica do rádio: quando o app "Assistente S10" fecha, o rádio fica nela
+     * (e ela pede para "definir a inicialização padrão"). Então, logo depois, traz de volta o app que estava na frente.
+     */
+    fun voltarDepois(c: Context) {
+        val app = c.applicationContext
+        val antes = ultimoNaFrente(app, depoisDe = 0L)
+        val desde = System.currentTimeMillis()
+        Diario.anotar("assistente: antes do NAVI estava $antes")
+        hVolta.removeCallbacksAndMessages(null)
+        for (t in listOf(600L, 1500L, 3000L)) hVolta.postDelayed({
+            val agora = ultimoNaFrente(app, desde, todos = true)
+            if (agora != null && agora.substringBefore('/') !in NO_MEIO) return@postDelayed
+            val pkg = antes?.substringBefore('/')
+            val i = if (pkg == null || pkg == app.packageName || pkg in TelaDividida.NAVS_PUB) Intent(app, InicioActivity::class.java)
+                    else app.packageManager.getLaunchIntentForPackage(pkg) ?: Intent(app, InicioActivity::class.java)
+            Diario.anotar("assistente: na frente ${agora ?: "?"}, voltando para ${i.component?.className ?: pkg}")
+            try { app.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+        }, t)
+    }
+
+    /** Último app que abriu na tela (pacote/tela), pelo "Acesso ao uso". todos = conta também a tela de fábrica. */
+    private fun ultimoNaFrente(c: Context, depoisDe: Long, todos: Boolean = false): String? {
+        if (!TelaDividida.temAcessoUso(c)) return null
+        return try {
+            val us = c.getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+            val fim = System.currentTimeMillis()
+            val ev = us.queryEvents(maxOf(depoisDe, fim - 3 * 3600_000L), fim)
+            val e = android.app.usage.UsageEvents.Event()
+            var ultimo: String? = null
+            while (ev.hasNextEvent()) {
+                ev.getNextEvent(e)
+                if (e.eventType != android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED) continue
+                if (!todos && (e.packageName in NO_MEIO || e.className?.endsWith("AssistenteActivity") == true)) continue
+                ultimo = "${e.packageName}/${e.className}"
+            }
+            ultimo
+        } catch (_: Exception) { null }
+    }
 
     fun abrir(c: Context) = h.post {
         val app = c.applicationContext
@@ -138,7 +184,7 @@ object Assistente {
             override fun onRmsChanged(v: Float) { mic.alpha = (0.55f + (v + 2f) / 20f).coerceIn(0.55f, 1f) }
             override fun onBufferReceived(b: ByteArray?) {}
             override fun onEndOfSpeech() { mic.alpha = 1f }
-            override fun onError(e: Int) { rec = null; voltarMusica(c); entendeu(c, null) }
+            override fun onError(e: Int) { rec = null; voltarMusica(c); Diario.anotar("assistente: erro do reconhecimento $e"); entendeu(c, null) }
             override fun onResults(b: Bundle?) { rec = null; voltarMusica(c); entendeu(c, b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()) }
             override fun onPartialResults(b: Bundle?) {
                 val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return

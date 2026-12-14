@@ -131,7 +131,6 @@ class RadioService : Service() {
 
     private fun voltarParaCentral(forcar: Boolean = false) {
         if (Prefs.modo(this) != Prefs.MODO_RADIO) return
-        if (!InicioActivity.inicioPadrao(this).startsWith(packageName)) return
         Diario.anotar("voltar para a Central: telas na frente=$telasNaFrente início=${InicioActivity.inicioPadrao(this).substringAfterLast('.')}")
         if (telasNaFrente > 0 && !forcar) return  // já tem uma tela da Central na frente
         abrirTela(Intent(this, InicioActivity::class.java))
