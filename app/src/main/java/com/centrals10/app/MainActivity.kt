@@ -33,6 +33,15 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Rádio: ao ligar a chave o sistema reabre o app pelo ícone (que cai nos ajustes). Logo depois do
+        // app subir, o ícone leva para a tela inicial. Depois de 20 s o ícone volta a abrir os ajustes.
+        val doIcone = intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true
+        val recemLigado = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime() < 20_000L
+        if (savedInstanceState == null && doIcone && recemLigado && Prefs.modo(this) == Prefs.MODO_RADIO) {
+            Diario.anotar("ícone ao ligar: indo para a tela inicial")
+            startActivity(Intent(this, InicioActivity::class.java))
+            finish(); return
+        }
         raiz = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(40))
