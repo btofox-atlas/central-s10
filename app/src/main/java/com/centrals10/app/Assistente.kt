@@ -62,6 +62,9 @@ object Assistente {
     private lateinit var tDica: TextView
     private lateinit var mic: TextView
     private lateinit var botoes: LinearLayout
+    private lateinit var botoesPergunta: LinearLayout
+    /** Portão esperando o "sim" (pergunta do PortaoGps), ou null no uso normal. */
+    private var pergunta: String? = null
 
     private const val EXEMPLOS = "Exemplos: \"abre o portão\" · \"me leva para casa\" · \"tocar Legião Urbana\" · " +
         "\"quanto tem de diesel\" · \"como estão os pneus\" · \"aqui é minha casa\" · \"aqui é o barracão\""
@@ -101,9 +104,24 @@ object Assistente {
         } catch (_: Exception) { null }
     }
 
-    fun abrir(c: Context) = h.post {
+    /** Aberto pela piscada dupla do farol alto: sem fala, fecha sozinho (pode ter sido só um sinal para outro carro). */
+    private var porFarol = false
+
+    /** Piscada dupla do farol alto: "sim" se o portão está perguntando; senão abre o assistente (se ligado nos ajustes). */
+    fun piscouFarol(c: Context) = h.post {
+        val app = c.applicationContext
+        if (!Prefs.ehS10(app)) return@post
+        Diario.anotar("farol alto: piscada dupla" + if (pergunta != null) " (sim ao portão)" else "")
+        if (pergunta != null) { responderPergunta(app, "sim"); return@post }
+        if (janela != null || !Prefs.farolAssistente(app)) return@post
+        bipe(true)
+        abrir(app, true)
+    }
+
+    fun abrir(c: Context, farol: Boolean = false) = h.post {
         val app = c.applicationContext
         if (janela != null) { fechar(app); return@post }   // apertar NAVI de novo fecha
+        porFarol = farol
         if (!Ditado.temMicrofone(app)) {
             Pilulas.mostrar(app, Pilulas.Aviso("Falta uma permissão", "Microfone (para o assistente)", Pilulas.Nivel.ATENCAO, icone = "mic",
                 acoes = listOf(Pilulas.Acao("Abrir o ajuste", true) { Ditado.abrirAjusteApp(app) })))
@@ -146,12 +164,22 @@ object Assistente {
             tela(c, MainActivity::class.java) { putExtra(MainActivity.EXTRA_AJUSTES, true) }
         }
         bot("Falar de novo", true) { ouvir(c) }
+        botoesPergunta = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
+        fun botP(t: String, principal: Boolean, f: () -> Unit) = botoesPergunta.addView(TextView(c).apply {
+            text = t; textSize = 20f; gravity = Gravity.CENTER; setPadding(0, dp(c, 18f), 0, dp(c, 18f))
+            setTextColor(if (principal) Estilo.AZUL_ESCURO else Color.WHITE); if (principal) typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply { setColor(if (principal) Estilo.AZUL else Estilo.LINHA); cornerRadius = dp(c, 16f).toFloat() }
+            setOnClickListener { f() }
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { rightMargin = dp(c, 8f) })
+        botP("Não", false) { Diario.anotar("portão pelo GPS: tocou Não"); fechar(c) }
+        botP("Abrir", true) { responderPergunta(c, "sim") }
 
         painel.addView(titulo)
         painel.addView(tFalado)
         painel.addView(mic, LinearLayout.LayoutParams(dp(c, 76f), dp(c, 76f)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         painel.addView(tDica)
         painel.addView(botoes, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(c, 10f) })
+        painel.addView(botoesPergunta, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(c, 10f) })
         val dm = c.resources.displayMetrics
         val larg = minOf((dm.widthPixels * 0.94f).toInt(), dp(c, 620f))
         raiz.addView(painel, FrameLayout.LayoutParams(larg, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(c, 16f) })
@@ -167,6 +195,11 @@ object Assistente {
         tFalado.text = "Pode falar…"; tFalado.setTextColor(Estilo.TEXTO2); disse = ""
         tFalado.textSize = 24f; tFalado.typeface = Typeface.DEFAULT; tFalado.setCompoundDrawables(null, null, null, null)
         tDica.text = EXEMPLOS; botoes.visibility = View.VISIBLE; mic.visibility = View.VISIBLE
+        pergunta?.let { q ->
+            tFalado.text = textoPergunta(q); tFalado.setTextColor(Estilo.TEXTO); tFalado.textSize = 26f; tFalado.typeface = Typeface.DEFAULT_BOLD
+            tDica.text = DICA_PORTAO
+            botoes.visibility = View.GONE; botoesPergunta.visibility = View.VISIBLE
+        }
         rec?.destroy()
         val r = SpeechRecognizer.createSpeechRecognizer(c); rec = r
         abaixarMusica(c)
@@ -193,6 +226,8 @@ object Assistente {
     private fun entendeu(c: Context, frase: String?) {
         if (janela == null) return
         mic.visibility = View.GONE
+        if (pergunta != null) { responderPergunta(c, frase); return }
+        if (frase.isNullOrBlank() && porFarol) { Diario.anotar("assistente (farol): nada falado, fechando"); fechar(c); return }
         if (frase.isNullOrBlank()) { naoEntendi(c, "Não ouvi nada. Fale perto do rádio."); return }
         tFalado.text = frase; tFalado.setTextColor(Estilo.TEXTO); disse = frase
         val cmd = Comandos.interpretar(frase)
@@ -342,8 +377,56 @@ object Assistente {
             .maxByOrNull { it.time }?.let { it.latitude to it.longitude }
     } catch (_: Exception) { null }
 
+    private const val DICA_PORTAO = "Diga \"sim\" ou pisque o farol alto 2 vezes para abrir. \"Não\" ou silêncio: não abre."
+
+    private fun textoPergunta(q: String) = "Abrir o portão " + when (q) { "casa" -> "de casa"; "barracao" -> "do barracão"; else -> q } + "?"
+
+    /**
+     * PortaoGps chegou perto de casa/barracão: abre a janela perguntando, fala a pergunta e ouve.
+     * Só aciona o portão com "sim" (ou o botão Abrir). Silêncio ou "não" = fecha sem fazer nada.
+     */
+    fun perguntarPortao(c: Context, qual: String) = h.post {
+        val app = c.applicationContext
+        if (janela != null) return@post   // assistente já aberto: não atrapalha
+        if (!Ditado.temMicrofone(app) || !SpeechRecognizer.isRecognitionAvailable(app)) {
+            Pilulas.mostrar(app, Pilulas.Aviso(textoPergunta(qual), "", Pilulas.Nivel.OK, icone = "casa", segundos = 25,
+                acoes = listOf(Pilulas.Acao("Abrir", true) { executarPortao(app, qual) })))
+            return@post
+        }
+        Ditado.fechar(app)
+        montar(app)
+        if (janela == null) return@post
+        pergunta = qual
+        tFalado.text = textoPergunta(qual); tFalado.setTextColor(Estilo.TEXTO); tFalado.textSize = 26f; tFalado.typeface = Typeface.DEFAULT_BOLD
+        tDica.text = DICA_PORTAO
+        mic.visibility = View.GONE; botoes.visibility = View.GONE; botoesPergunta.visibility = View.VISIBLE
+        bipe(true)
+        Voz.falar(app, textoPergunta(qual)) { if (pergunta == qual && janela != null && rec == null) ouvir(app) }
+        h.postDelayed({ if (pergunta == qual && janela != null) { Diario.anotar("portão pelo GPS: sem resposta"); fechar(app) } }, 30_000L)
+    }
+
+    private fun responderPergunta(c: Context, frase: String?) {
+        val q = pergunta ?: return
+        pergunta = null
+        rec?.destroy(); rec = null
+        botoesPergunta.visibility = View.GONE
+        Diario.anotar("portão pelo GPS: resposta \"${frase ?: ""}\"")
+        when {
+            Comandos.ehSim(frase) -> { disse = if (frase == "sim") "" else frase ?: ""; executarPortao(c, q) }
+            frase.isNullOrBlank() -> fechar(c)
+            else -> feito(c, "Tudo bem, não abri", 1500)
+        }
+    }
+
+    private fun executarPortao(c: Context, qual: String) {
+        if (janela == null) { tela(c, InicioActivity::class.java) { putExtra(InicioActivity.EXTRA_PORTAO, qual) }; return }
+        executar(c, Cmd.Portao(qual))
+    }
+
     fun fechar(c: Context) {
         h.removeCallbacksAndMessages(null)
+        pergunta = null
+        porFarol = false
         rec?.destroy(); rec = null
         voltarMusica(c)
         janela?.let { try { (c.getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(it) } catch (_: Exception) {} }

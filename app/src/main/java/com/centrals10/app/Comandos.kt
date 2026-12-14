@@ -102,4 +102,11 @@ object Comandos {
 
     /** "1 psi = 6,895 kPa" */
     fun psi(kpa: Int) = Math.round(kpa / 6.895).toInt()
+
+    /** Respostas que valem como "sim" para a pergunta do portão ("não" ganha: "não abre" = não). */
+    fun ehSim(t: String?): Boolean {
+        val s = Comandos.simples(t ?: return false)
+        if (Regex("\\b(nao|cancela|deixa)\\b").containsMatchIn(s)) return false
+        return Regex("\\b(sim|abre|abrir|abra|pode|isso|quero|claro|manda|bora|ok)\\b").containsMatchIn(s)
+    }
 }

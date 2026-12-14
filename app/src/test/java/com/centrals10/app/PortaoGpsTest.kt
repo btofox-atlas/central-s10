@@ -1,0 +1,93 @@
+package com.centrals10.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PortaoGpsTest {
+    @Test fun ligarEmCasaNaoPergunta() {
+        // acabou de ligar, já em casa: não sabe se veio de longe -> não pergunta
+        assertEquals(false to false, PortaoGps.decidir(null, 20.0, 10.0))
+    }
+
+    @Test fun saindoDeCasaNaoPergunta() {
+        var arm: Boolean? = null
+        for (d in listOf(10.0, 100.0, 250.0, 400.0)) {
+            val (p, a) = PortaoGps.decidir(arm, d, 30.0); assertFalse(p); arm = a
+        }
+        assertEquals(false, arm)
+    }
+
+    @Test fun chegandoPerguntaUmaVez() {
+        var arm: Boolean? = null
+        var perguntas = 0
+        for (d in listOf(2000.0, 900.0, 500.0, 290.0, 150.0, 40.0, 10.0, 250.0, 280.0)) {
+            val (p, a) = PortaoGps.decidir(arm, d, 25.0); if (p) perguntas++; arm = a
+        }
+        assertEquals(1, perguntas)
+        // afastou de novo e voltou: pergunta outra vez
+        for (d in listOf(700.0, 200.0)) { val (p, a) = PortaoGps.decidir(arm, d, 25.0); if (p) perguntas++; arm = a }
+        assertEquals(2, perguntas)
+    }
+
+    @Test fun paradoNaoPergunta() {
+        assertFalse(PortaoGps.decidir(true, 100.0, 0.0).first)
+        assertTrue(PortaoGps.decidir(true, 100.0, 5.0).first)
+    }
+
+    @Test fun distancia() {
+        val d = PortaoGps.metros(-25.0, -50.0, -25.0027, -50.0)   // ~300 m ao sul
+        assertTrue(d in 290.0..310.0)
+    }
+
+    @Test fun simOuNao() {
+        for (t in listOf("sim", "Sim, abre", "pode abrir", "abre aí", "ok", "claro")) assertTrue(t, Comandos.ehSim(t))
+        for (t in listOf("não", "não abre", "nao precisa", "deixa", "cancela", "", null, "qualquer coisa")) assertFalse("$t", Comandos.ehSim(t))
+    }
+}
+
+class PiscadaDuplaTest {
+    /** Tempos da gravação de 14/12/2026 (s): liga/desliga do farol alto em cada lampejo. */
+    private fun rodar(p: Carroceria.PiscadaDupla, ev: List<Pair<Double, Boolean>>) =
+        ev.count { (t, on) -> p.alto(on, (t * 1000).toLong()) }
+
+    @Test fun gravacaoReal() {
+        val ev = listOf(0.13 to true, 0.42 to false, 0.81 to true, 1.14 to false,       // dupla
+                        7.33 to true, 7.61 to false, 7.82 to true, 8.12 to false,       // dupla
+                        33.09 to true, 33.34 to false, 33.51 to true, 33.84 to false)   // dupla
+        assertEquals(3, rodar(Carroceria.PiscadaDupla(), ev))
+    }
+
+    @Test fun umaPiscadaSoNaoConta() {
+        assertEquals(0, rodar(Carroceria.PiscadaDupla(), listOf(1.0 to true, 1.3 to false, 5.0 to true, 5.3 to false)))
+    }
+
+    @Test fun farolAltoLigadoDeVerdadeNaoConta() {
+        // liga o alto na estrada, desliga 20 s depois, e liga de novo: nada
+        assertEquals(0, rodar(Carroceria.PiscadaDupla(), listOf(1.0 to true, 21.0 to false, 21.5 to true, 40.0 to false)))
+    }
+
+    @Test fun repeticaoDoMesmoEstadoNaoAtrapalha() {
+        assertEquals(1, rodar(Carroceria.PiscadaDupla(), listOf(0.1 to true, 0.15 to true, 0.4 to false, 0.42 to false, 0.8 to true, 1.1 to false)))
+    }
+}
+
+class MotorPelaCarroceriaTest {
+    @Test fun temperaturaTensaoDaGravacao() {
+        val e = Carroceria.Estado()
+        Carroceria.aplicar(e, "102E0040", "3000B1289D914A50", 1000)   // b6 0x4A = 74 -> 34 °C adm, b7 0x50 = 80 -> 40 °C motor
+        assertEquals(40.0, e.motorCan!!, 0.01)
+        assertEquals(34.0, e.admCan!!, 0.01)
+        Carroceria.aplicar(e, "10248040", "0000737D7FED00", 1000)       // b2 0x73 = 115 -> 14,375 V
+        assertEquals(14.375, e.tensaoCan!!, 0.001)
+    }
+
+    @Test fun escalaDoColetor() {
+        val r = ObdElm.doMotor(ObdElm.mensagens("7E8 06 41 4F 14 00 00 1E\r"))
+        assertEquals(300.0, ObdElm.mapMaximo(r)!!, 0.01)
+        // marcha lenta: 0B = 0x4B (75) -> 88 kPa, quase a pressão de fora (89)
+        assertEquals(88.2, 75 * 300.0 / 255, 0.1)
+        assertEquals(null, ObdElm.mapMaximo(ObdElm.doMotor(ObdElm.mensagens("7E8 06 41 4F 14 00 00 00\r"))))
+    }
+}

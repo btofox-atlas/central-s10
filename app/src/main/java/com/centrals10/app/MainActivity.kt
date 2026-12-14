@@ -205,6 +205,19 @@ class MainActivity : Activity() {
         texto(if (s10) "S10: portas, luzes e setas pela rede da carroceria (vLinker MC+)."
               else "Outro carro: só os dados do motor pelo OBD (ELM327 Bluetooth). Sem portas, luzes e turbo.")
 
+        if (s10) {
+            secao("Portão pelo GPS")
+            val pg = Prefs.portaoGps(this)
+            botao("Perguntar \"Abrir o portão?\" ao chegar: " + if (pg) "SIM" else "NÃO") { Prefs.setPortaoGps(this, !pg); montar() }
+            val lugares = PortaoGps.COM_PORTAO.filter { Prefs.lugar(this, it) != null }
+            texto(when {
+                Prefs.portaoWidget(this) == 0 -> "Falta ligar o painel de portões na tela inicial (botão Portões)."
+                lugares.isEmpty() -> "Nenhum lugar guardado. Parado em frente ao portão, aperte NAVI e diga \"aqui é minha casa\" ou \"aqui é o barracão\"."
+                else -> "Lugares guardados: " + lugares.joinToString(", ") { if (it == "barracao") "barracão" else it } +
+                    ". A ${PortaoGps.PERTO.toInt()} m pergunta uma vez; só abre se você disser \"sim\" ou tocar em Abrir."
+            })
+        }
+
         secao("Tela inicial")
         botao("Abrir a tela inicial da ${Prefs.nomeCarro(this)}") { startActivity(Intent(this, InicioActivity::class.java)) }
         botao("Usar como tela inicial do rádio") {
@@ -369,6 +382,8 @@ class MainActivity : Activity() {
         }
         if (s10) {
             secao("Assistente de voz (botão NAVI)")
+            val fa = Prefs.farolAssistente(this)
+            botao("Piscar o farol alto 2 vezes chama o assistente: " + if (fa) "SIM" else "NÃO") { Prefs.setFarolAssistente(this, !fa); montar() }
             val tem = Atualizador.assistenteInstalado(this) && !Atualizador.assistenteDesatualizado(this)
             botao(if (tem) "Assistente S10 instalado ✓ · escolher nos ajustes do rádio"
                   else if (Atualizador.assistenteInstalado(this)) "Atualizar o Assistente S10"

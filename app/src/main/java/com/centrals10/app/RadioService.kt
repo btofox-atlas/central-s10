@@ -55,6 +55,7 @@ class RadioService : Service() {
         principal.postDelayed({ voltarParaCentral() }, 2_500L)   // rádio acabou de ligar (ou o app reiniciou)
         principal.postDelayed({ voltarParaCentral() }, 6_000L)
         Radares.iniciar(this)
+        PortaoGps.iniciar(this)
         Obd.iniciar(this)
         Viagem.iniciar(this)
         EloRadio.iniciar(this) { processar(it) }

@@ -78,6 +78,16 @@ object ObdElm {
     }
 
     /** PIDs que o carro diz que tem (respostas de 0100, 0120, 0140…). */
+    /**
+     * PID 4F, byte D = pressão máxima do coletor em 10 kPa. Quando existe, o PID 0B vai de 0 a esse valor
+     * (não de 0 a 255): S10 responde D = 0x1E = 300 kPa (14/12/2026; marcha lenta 0B = 75 -> 88 kPa = pressão de fora).
+     */
+    fun mapMaximo(r: ByteArray?): Double? {
+        if (r == null || r.size < 6 || (r[0].toInt() and 0xFF) != 0x41 || (r[1].toInt() and 0xFF) != 0x4F) return null
+        val d = r[5].toInt() and 0xFF
+        return if (d in 26..255) d * 10.0 else null   // menor que 260 kPa não faz sentido como teto
+    }
+
     fun pidsSuportados(base: Int, r: ByteArray?): Set<Int> {
         if (r == null || r.size < 6 || (r[0].toInt() and 0xFF) != 0x41 || (r[1].toInt() and 0xFF) != base) return emptySet()
         val s = HashSet<Int>()

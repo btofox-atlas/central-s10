@@ -724,6 +724,8 @@ class InicioActivity : Activity() {
         if (s10) {
             val tb = Obd.valor("turbo")
             tRumo.text = if (tb == null) "-- bar" else "%.1f bar".format(tb)
+            val pico = Obd.valor("turbo_pico")
+            tituloRumo.text = if (tb != null && pico != null && pico >= 0.2 && pico - tb >= 0.1) "Turbo · pico %.1f".format(pico) else "Turbo"
         } else {
             // Sem turbo: nível do tanque (se a central informar) ou a carga do motor
             val comb = Obd.valor("comb"); val carga = Obd.valor("carga")

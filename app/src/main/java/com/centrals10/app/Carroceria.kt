@@ -6,6 +6,31 @@ package com.centrals10.app
  * então o estado vale a partir da primeira mensagem vista (null = ainda não sei).
  */
 object Carroceria {
+    /** Piscada dupla do farol alto (puxar a alavanca 2x): chama o assistente ou diz "sim" ao portão. */
+    @Volatile var aoPiscarDuplo: (() -> Unit)? = null
+    val piscada = PiscadaDupla()
+
+    /**
+     * Reconhece 2 piscadas curtas do farol alto (lampejo). Gravação de 14/12/2026: cada piscada fica acesa ~0,2-0,3 s
+     * e as duas ficam a ~0,7 s uma da outra. Farol alto ligado de verdade (aceso por mais tempo) não conta.
+     */
+    class PiscadaDupla(private val maxAceso: Long = 900L, private val maxEntre: Long = 1600L) {
+        private var aceso = false
+        private var subiu = 0L
+        private var ultima = 0L
+        /** Recebe o estado do farol alto; devolve true quando completou a piscada dupla. */
+        @Synchronized fun alto(ligado: Boolean, t: Long): Boolean {
+            if (ligado && !aceso) { aceso = true; subiu = t; return false }
+            if (!ligado && aceso) {
+                aceso = false
+                if (t - subiu > maxAceso) { ultima = 0L; return false }
+                if (ultima != 0L && t - ultima <= maxEntre) { ultima = 0L; return true }
+                ultima = t
+            }
+            return false
+        }
+    }
+
     val NOMES_PORTAS = listOf("do motorista", "do passageiro", "traseira esquerda", "traseira direita")
 
     class Estado {
@@ -18,6 +43,9 @@ object Carroceria {
         @Volatile var cinto: Boolean? = null       // cinto do motorista afivelado
         @Volatile var velCan: Double? = null       // km/h (calibrado pelo GPS)
         @Volatile var rpmCan: Double? = null
+        @Volatile var motorCan: Double? = null     // °C (102E0040 b7 - 40), conferido com o OBD 34-48 °C
+        @Volatile var admCan: Double? = null       // °C (102E0040 b6 - 40)
+        @Volatile var tensaoCan: Double? = null    // V (10248040 b2 / 8): 9,0 V na partida, 14,1-14,4 V carregando
         @Volatile var motorCanHora = 0L
         @Volatile var pneus: IntArray? = null      // kPa, ordem a confirmar (DE, DD, TE, TD?)
         @Volatile var pneusHora = 0L
@@ -64,6 +92,7 @@ object Carroceria {
                 e.freio = b[1] and 0x80 != 0
                 e.luzes = b[1] and 0x40 != 0
                 e.farolAlto = b[1] and 0x20 != 0
+                if (piscada.alto(e.farolAlto == true, agora)) try { aoPiscarDuplo?.invoke() } catch (_: Exception) {}
                 e.re = b[2] and 0x02 != 0
                 e.farolBaixo = b[3] and 0xC0 == 0xC0
                 if (e.setaEsq || e.setaDir || e.alerta) e.piscaHora = agora
@@ -73,6 +102,10 @@ object Carroceria {
             "10330058" -> e.cinto = b[0] and 0x80 == 0                 // B3 sem cinto, 73 com cinto
             "10210040" -> { if (b.size < 2) return false               // velocidade: valor / 59,09 = km/h (GPS)
                 e.velCan = ((b[0] shl 8) or b[1]) / 59.09; e.motorCanHora = agora; return true }
+            "102E0040" -> { if (b.size < 8) return false
+                e.motorCan = b[7] - 40.0; e.admCan = b[6] - 40.0; return true }
+            "10248040" -> { if (b.size < 3 || b[2] == 0) return false
+                e.tensaoCan = b[2] / 8.0; return true }
             "102CA040" -> { if (b.size < 4) return false               // rotação: bytes 2-3 / 4
                 e.rpmCan = ((b[2] shl 8) or b[3]) / 4.0; e.motorCanHora = agora; return true }
             "103D4040" -> { if (b.size < 6) return false               // pneus? 4 valores x 4 kPa (a confirmar)

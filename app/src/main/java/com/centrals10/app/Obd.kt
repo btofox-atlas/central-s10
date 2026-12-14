@@ -517,6 +517,8 @@ object Obd {
             s += ObdElm.pidsSuportados(base, ObdElm.doMotor(ObdElm.mensagens(enviar("01%02X".format(base)))))
         }
         suportados = s
+        escalaMap = 255.0
+        if (0x4F in s) ObdElm.mapMaximo(ObdElm.doMotor(ObdElm.mensagens(enviar("014F"))))?.let { escalaMap = it }
         fonteTurbo = when { 0x70 in s -> "PID 70 (pressão do turbo)"; 0x87 in s -> "PID 87"; 0x0B in s -> "PID 0B (coletor)"; else -> "o carro não informa" }
         lerStatus()
     }
@@ -555,14 +557,29 @@ object Obd {
         when {
             0x70 in suportados -> lerPid(0x70, "map")
             0x87 in suportados -> lerPid(0x87, "map")
-            else -> lerPid(0x0B, "map")
+            else -> {
+                // O PID 0B vai de 0 a escalaMap (PID 4F), não de 0 a 255
+                if (!lerPid(0x0B, "map")) return
+                valores["map"]?.let { valores["map"] = it * escalaMap / 255.0 }
+            }
         }
         val map = valores["map"] ?: return
         // Sem o PID 33 (pressão atmosférica): com o motor parado, a pressão no coletor é a atmosférica.
         if (0x33 !in suportados && (valores["rpm"] ?: 0.0) < 100) valores["baro"] = map
         val baro = valores["baro"] ?: 92.0
-        guardar("turbo", ((map - baro) / 100.0).coerceAtLeast(0.0))
+        val turbo = ((map - baro) / 100.0).coerceAtLeast(0.0)
+        guardar("turbo", turbo)
+        // Pico dos últimos 6 s: a acelerada dura pouco e pode cair entre duas leituras
+        val agora = System.currentTimeMillis()
+        synchronized(picos) {
+            picos.addLast(agora to turbo)
+            while (picos.isNotEmpty() && agora - picos.first().first > 6000) picos.removeFirst()
+            valores["turbo_pico"] = picos.maxOf { it.second }
+        }
     }
+    private val picos = ArrayDeque<Pair<Long, Double>>()
+    /** Teto do PID 0B em kPa (PID 4F); 255 se a central não informa. */
+    @Volatile var escalaMap = 255.0; private set
 
     /** Acelerador: o sensor não vai a 0 e 100; calibra pelo menor e maior valor já vistos. */
     private fun lerPedal() {
@@ -621,7 +638,7 @@ object Obd {
             val rapido = carroceriaAtiva() && (valores["vel"] ?: 0.0) < 5
             val completa = !rapido || System.currentTimeMillis() - ultimaCompleta > 30_000
             if (completa) ultimaCompleta = System.currentTimeMillis()
-            if (!rapido && volta % 2 == 0) lerPressao()
+            if (rapido) valores.remove("turbo_pico") else lerPressao()   // andando: toda volta (a temperatura/tensão vêm da carroceria)
             val parado = (rpm ?: 0.0) < 400
             if (parado || rapido || volta % 5 == 0) {
                 // Motor parado: lê a tensão toda volta, para pegar a queda na hora da partida.
@@ -681,7 +698,9 @@ object Obd {
         val ligado = (rpm ?: 0.0) > 400
         val offroad = System.currentTimeMillis() < offroadAte
         val pneusTela = System.currentTimeMillis() < pneusAte
+        val foco = System.currentTimeMillis() < carroceriaAte
         val (cada, dur) = if (offroad) 0L to 2500L                // tela Offroad aberta: carroceria + inclinação
+                          else if (foco) 0L to 45_000L            // perto do portão: só a carroceria (não perder a piscada do farol)
                           else if (pneusTela) 0L to 20_000L      // tela Pneus aberta: quase só a carroceria (a mensagem dos pneus é rara)
                           else if (vel < 5 && !ligado) 0L to 20_000L  // desligado: quase sempre na carroceria
                           else if (vel < 5) 0L to 7000L          // ligado parado: motor atualiza a cada ~8 s
@@ -694,11 +713,14 @@ object Obd {
             monitorar(dur) { t, l -> Escuta.quadro(l)?.let { q ->
                 Carroceria.aplicar(Carroceria.estado, q.first, q.second, t)
                 // Rotação e velocidade também passam na carroceria: mantém os cards vivos durante a espiada
+                val e = Carroceria.estado
                 if (q.first == "10210040" || q.first == "102CA040") {
-                    val e = Carroceria.estado
                     e.velCan?.let { valores["vel"] = it }; e.rpmCan?.let { valores["rpm"] = it }
                     ultimoDado = System.currentTimeMillis()
                 }
+                // Temperatura do motor, admissão e tensão também passam na carroceria (gravação de 14/12/2026)
+                if (q.first == "102E0040") { e.motorCan?.let { valores["motor"] = it }; e.admCan?.let { valores["adm"] = it } }
+                if (q.first == "10248040") e.tensaoCan?.let { valores["v"] = it }
             } }
             if (offroad) espiarInclinacao(2500)
         } finally {
@@ -717,6 +739,8 @@ object Obd {
     @Volatile var offroadAte = 0L
     /** A tela Pneus renova isto enquanto está aberta: fica ouvindo a carroceria para não perder a mensagem dos pneus. */
     @Volatile var pneusAte = 0L
+    /** Perto de um portão (PortaoGps): fica só na carroceria para não perder a piscada dupla do farol alto. */
+    @Volatile var carroceriaAte = 0L
 
     /** Ouve a mensagem 1FC (acelerômetro do controle de estabilidade) com filtro no adaptador. */
     private fun espiarInclinacao(dur: Long) {

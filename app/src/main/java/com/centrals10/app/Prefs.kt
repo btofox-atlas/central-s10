@@ -138,6 +138,12 @@ object Prefs {
     fun setLugar(c: Context, nome: String, lat: Double, lon: Double) =
         sp(c).edit().putString("lugares", lugares(c).put(nome, org.json.JSONArray().put(lat).put(lon)).toString()).apply()
     fun portaoWidget(c: Context): Int = sp(c).getInt("portao_widget", 0)
+    /** Rádio: chegando perto de casa/barracão (lugares guardados), perguntar "Abrir o portão?". */
+    fun portaoGps(c: Context): Boolean = sp(c).getBoolean("portao_gps", true)
+    fun setPortaoGps(c: Context, v: Boolean) = sp(c).edit().putBoolean("portao_gps", v).apply()
+    /** Rádio (S10): piscar o farol alto 2 vezes abre o assistente (e responde "sim" à pergunta do portão). */
+    fun farolAssistente(c: Context): Boolean = sp(c).getBoolean("farol_assistente", true)
+    fun setFarolAssistente(c: Context, v: Boolean) = sp(c).edit().putBoolean("farol_assistente", v).apply()
     fun setPortaoWidget(c: Context, v: Int) = sp(c).edit().putInt("portao_widget", v).apply()
     /** Rádio: avisos do carro (porta aberta andando, seta esquecida, luzes acesas), espiando a carroceria. */
     fun avisosCarro(c: Context): Boolean = sp(c).getBoolean("avisos_carro", true)
