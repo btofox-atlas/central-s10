@@ -77,7 +77,15 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <receiver
+            android:name=".AssistenteReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.centrals10.app.ASSISTENTE" />
+            </intent-filter>
+        </receiver>
         <activity-alias
             android:name=".LancadorTr4"
             android:targetActivity=".MainActivity"

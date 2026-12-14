@@ -19,6 +19,7 @@ android {
         targetSdk = 35
         versionCode = (project.findProperty("versaoCodigo") as String).toInt()
         versionName = project.findProperty("versaoNome") as String
+        buildConfigField("int", "ASSISTENTE_VERSAO", (project.findProperty("assistenteVersao") as String))
         buildConfigField("String", "REPO_GITHUB", "\"${project.findProperty("repoGithub") ?: ""}\"")
     }
 

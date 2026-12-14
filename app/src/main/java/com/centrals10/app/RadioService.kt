@@ -95,6 +95,9 @@ class RadioService : Service() {
             if (!AvisosService.permitido(c)) Pilulas.mostrar(c, Pilulas.Aviso("Falta uma permissão", "Acesso às notificações (música e mensagens)",
                 Pilulas.Nivel.ATENCAO, "cadeado", fixo = true, grupo = "perm_notif",
                 acoes = listOf(Pilulas.Acao("Abrir o ajuste", true) { abrirTela(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) })))
+            if (Atualizador.assistenteDesatualizado(c)) Pilulas.mostrar(c, Pilulas.Aviso("Atualizar o Assistente S10",
+                "O botão NAVI precisa da versão nova", Pilulas.Nivel.ATENCAO, "mic", grupo = "assistente",
+                acoes = listOf(Pilulas.Acao("Atualizar", true) { Atualizador.instalarAssistente(c) })))
             principal.postDelayed(obdSemConectar, 120_000L)
         }
     }

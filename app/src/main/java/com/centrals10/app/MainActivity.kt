@@ -217,8 +217,9 @@ class MainActivity : Activity() {
             startActivity(Intent(this, SpotifyLoginActivity::class.java))
         }
         if (s10) {
-            val tem = Atualizador.assistenteInstalado(this)
+            val tem = Atualizador.assistenteInstalado(this) && !Atualizador.assistenteDesatualizado(this)
             botao(if (tem) "Assistente de voz (botão NAVI): instalado ✓ · escolher nos ajustes do rádio"
+                  else if (Atualizador.assistenteInstalado(this)) "Atualizar o Assistente S10 (botão NAVI)"
                   else "Instalar o Assistente S10 (botão NAVI chama o assistente de voz)") {
                 if (tem) Atualizador.abrirAjustesRadio(this)
                 else if (!Atualizador.podeInstalar(this)) startActivity(Atualizador.telaPermissao(this))

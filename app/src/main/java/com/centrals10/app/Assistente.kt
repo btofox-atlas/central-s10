@@ -29,7 +29,15 @@ import com.centrals10.app.Comandos.Cmd
 import org.json.JSONObject
 import kotlin.concurrent.thread
 
-/** Aberta pelo app "Assistente S10" (botão NAVI do rádio): chama o assistente e sai. */
+/** Recado do app "Assistente S10" (botão NAVI): abre a janela do assistente sem trocar de tela. */
+class AssistenteReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        Assistente.abrir(c)
+        resultCode = android.app.Activity.RESULT_OK
+    }
+}
+
+/** Reserva: o app "Assistente S10" abre esta tela se a Central não respondeu ao recado. */
 class AssistenteActivity : android.app.Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)

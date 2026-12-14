@@ -111,7 +111,11 @@ object Atualizador {
 
     const val PKG_ASSISTENTE = "com.centrals10.assistente"
 
-    fun assistenteInstalado(c: Context) = try { c.packageManager.getPackageInfo(PKG_ASSISTENTE, 0); true } catch (_: Exception) { false }
+    fun assistenteInstalado(c: Context) = versaoAssistente(c) > 0
+    /** Versão do Assistente S10 instalada (0 = não instalado). */
+    @Suppress("DEPRECATION")
+    fun versaoAssistente(c: Context): Int = try { c.packageManager.getPackageInfo(PKG_ASSISTENTE, 0).versionCode } catch (_: Exception) { 0 }
+    fun assistenteDesatualizado(c: Context) = versaoAssistente(c) in 1 until BuildConfig.ASSISTENTE_VERSAO
 
     /** Instala o app "Assistente S10" que vem dentro da Central (assets), sem internet. */
     fun instalarAssistente(c: Context) = Thread {
