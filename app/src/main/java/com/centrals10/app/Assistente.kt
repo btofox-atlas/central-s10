@@ -1,6 +1,5 @@
 package com.centrals10.app
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -29,16 +28,6 @@ import android.widget.TextView
 import com.centrals10.app.Comandos.Cmd
 import org.json.JSONObject
 import kotlin.concurrent.thread
-
-/** Aberta pelo botão NAVI do rádio (escolhida como "Aplicação Navi" nos ajustes de fábrica): chama o assistente e sai. */
-class AssistenteActivity : Activity() {
-    override fun onCreate(b: Bundle?) {
-        super.onCreate(b)
-        Assistente.abrir(this)
-        finish()
-        overridePendingTransition(0, 0)
-    }
-}
 
 /**
  * Assistente de voz: ouve um comando (reconhecimento do Google em pt-BR), mostra o que entendeu, faz e responde falando.
@@ -97,6 +86,10 @@ object Assistente {
             setOnClickListener { f() }
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { rightMargin = dp(c, 8f) })
         bot("Fechar", false) { fechar(c) }
+        bot("Ajustes", false) {
+            fechar(c)
+            tela(c, MainActivity::class.java) { putExtra(MainActivity.EXTRA_AJUSTES, true) }
+        }
         bot("Falar de novo", true) { ouvir(c) }
 
         painel.addView(titulo)
@@ -117,7 +110,7 @@ object Assistente {
     private fun ouvir(c: Context) {
         if (janela == null) return
         tFalado.text = "Pode falar…"; tFalado.setTextColor(Estilo.TEXTO2)
-        tDica.text = EXEMPLOS; botoes.visibility = View.GONE; mic.visibility = View.VISIBLE
+        tDica.text = EXEMPLOS; botoes.visibility = View.VISIBLE; mic.visibility = View.VISIBLE
         rec?.destroy()
         val r = SpeechRecognizer.createSpeechRecognizer(c); rec = r
         abaixarMusica(c)

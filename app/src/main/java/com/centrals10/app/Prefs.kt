@@ -83,8 +83,7 @@ object Prefs {
     fun ajustarIcone(c: Context) {
         val pm = c.packageManager
         val tr4 = !ehS10(c)
-        val radio = modo(c) == MODO_RADIO
-        for ((nome, ligar) in listOf("LancadorS10" to !tr4, "LancadorTr4" to tr4, "AssistenteS10" to (radio && !tr4))) {
+        for ((nome, ligar) in listOf("LancadorS10" to !tr4, "LancadorTr4" to tr4)) {
             val comp = android.content.ComponentName(c, "com.centrals10.app.$nome")
             val estado = if (ligar) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                          else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED

@@ -42,6 +42,13 @@ class MainActivity : Activity() {
             startActivity(Intent(this, InicioActivity::class.java))
             finish(); return
         }
+        // Rádio S10: o botão NAVI (Central escolhida como "Aplicação Navi") abre o app pelo ícone -> assistente de voz.
+        // Os ajustes continuam pelo botão "Ajustes" do assistente, pela notificação e pelo botão S10 da tela inicial.
+        if (savedInstanceState == null && doIcone && Prefs.modo(this) == Prefs.MODO_RADIO && Prefs.ehS10(this)
+            && !intent.getBooleanExtra(EXTRA_AJUSTES, false)) {
+            Assistente.abrir(this)
+            finish(); overridePendingTransition(0, 0); return
+        }
         raiz = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(40))
@@ -61,6 +68,10 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // NAVI com os ajustes já abertos por trás: também chama o assistente (e tira os ajustes da frente).
+        if (intent.hasCategory(Intent.CATEGORY_LAUNCHER) && Prefs.modo(this) == Prefs.MODO_RADIO && Prefs.ehS10(this)) {
+            Assistente.abrir(this); finish(); overridePendingTransition(0, 0); return
+        }
         tratarIntent(intent)
     }
 
@@ -867,6 +878,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        const val EXTRA_AJUSTES = "ajustes"
         const val EXTRA_ABRIR_ULTIMO = "abrir_ultimo"
         const val EXTRA_DESTINO = "destino"
     }
