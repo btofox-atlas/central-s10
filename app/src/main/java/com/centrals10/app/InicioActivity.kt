@@ -137,12 +137,15 @@ class InicioActivity : Activity() {
         val qual = i?.getStringExtra(EXTRA_PORTAO) ?: return
         i.removeExtra(EXTRA_PORTAO)
         if (!s10) return
+        // O painel precisa estar montado para o widget criar os botões, mas fica transparente (não aparece na tela).
+        val estava = painelPortoes.visibility
+        painelPortoes.alpha = 0f
         abrirPortoes()
-        h.postDelayed({ apertarPortao(qual, 0) }, 1200)
+        h.postDelayed({ apertarPortao(qual, 0) { painelPortoes.visibility = estava; painelPortoes.alpha = 1f } }, 900)
     }
 
     /** Procura no widget do PPA ON o botão com o nome do portão (ou o primeiro com "portão") e aperta. */
-    private fun apertarPortao(qual: String, tentativa: Int) {
+    private fun apertarPortao(qual: String, tentativa: Int, fim: () -> Unit) {
         val textos = ArrayList<TextView>()
         fun juntar(v: View) {
             if (v is TextView && !v.text.isNullOrBlank()) textos += v
@@ -153,13 +156,15 @@ class InicioActivity : Activity() {
         val idx = nomes.indexOfFirst { n -> n.contains("port") && (qual.isEmpty() || n.contains(qual.take(5))) }
             .takeIf { it >= 0 } ?: if (qual.isEmpty()) -1 else nomes.indexOfFirst { it.contains(qual.take(5)) }
         if (idx < 0) {
-            if (tentativa < 6) { h.postDelayed({ apertarPortao(qual, tentativa + 1) }, 700); return }
+            if (tentativa < 10) { h.postDelayed({ apertarPortao(qual, tentativa + 1, fim) }, 600); return }
             Diario.anotar("portão pelo assistente: não achei \"$qual\" em $nomes")
-            Voz.falar(this, "Não achei o botão do portão no painel. Toque nele na tela.")
+            fim(); painelPortoes.visibility = View.VISIBLE
+            Voz.falar(this, "Não achei o botão desse portão no painel. Toque nele na tela.")
             return
         }
         Diario.anotar("portão pelo assistente: apertando \"${textos[idx].text}\"")
         clicar(textos[idx])
+        h.postDelayed(fim, 400)
     }
 
     /** Aperta a view (ou o primeiro pai clicável); dentro de lista/grade do widget usa o clique do item. */
