@@ -628,6 +628,13 @@ class InicioActivity : Activity() {
             gravity = Gravity.BOTTOM; setMargins(px(16f), 0, px(16f), px(16f))
         })
         raiz.addView(painelPortoes, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // O 3D novo (GLSurfaceView por cima da janela) aparecia na frente dos painéis: some enquanto um painel está aberto.
+        raiz.viewTreeObserver.addOnGlobalLayoutListener {
+            val gl = s10Gl ?: return@addOnGlobalLayoutListener
+            val coberto = listOf(gaveta, painelMsgs, painelPortoes).any { it.visibility == View.VISIBLE && it.alpha > 0f }
+            val quer = if (Prefs.s10Modo(this) == "gl" && !coberto) View.VISIBLE else View.GONE
+            if (gl.visibility != quer) gl.visibility = quer
+        }
 
         if (deitada) {
             // Tela deitada: à esquerda hora/velocidade e o carro; à direita cards, música e botões.
