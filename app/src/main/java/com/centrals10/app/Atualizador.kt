@@ -109,6 +109,27 @@ object Atualizador {
         instalar(c, apk)
     }
 
+    const val PKG_ASSISTENTE = "com.centrals10.assistente"
+
+    fun assistenteInstalado(c: Context) = try { c.packageManager.getPackageInfo(PKG_ASSISTENTE, 0); true } catch (_: Exception) { false }
+
+    /** Instala o app "Assistente S10" que vem dentro da Central (assets), sem internet. */
+    fun instalarAssistente(c: Context) = Thread {
+        try {
+            val apk = File(c.cacheDir, "assistente-s10.apk")
+            c.assets.open("assistente-s10.apk").use { ent -> apk.outputStream().use { ent.copyTo(it) } }
+            Diario.anotar("instalando o Assistente S10 (${apk.length()} bytes)")
+            instalar(c, apk)
+        } catch (e: Exception) { Diario.anotar("assistente: falha ao instalar ($e)") }
+    }.start()
+
+    /** Ajustes de fábrica do rádio (DoFun), onde se escolhe a "Aplicação Navi". */
+    fun abrirAjustesRadio(c: Context) {
+        val i = c.packageManager.getLaunchIntentForPackage("com.dofun.carsetting")
+        if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        else android.widget.Toast.makeText(c, "Ajustes do rádio não encontrados", android.widget.Toast.LENGTH_LONG).show()
+    }
+
     private fun instalar(c: Context, apk: File) {
         val pi = c.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
@@ -117,7 +138,7 @@ object Atualizador {
         }
         val id = pi.createSession(params)
         pi.openSession(id).use { s ->
-            s.openWrite("central-s10.apk", 0, apk.length()).use { saida ->
+            s.openWrite(apk.name, 0, apk.length()).use { saida ->
                 apk.inputStream().use { it.copyTo(saida) }
                 s.fsync(saida)
             }
@@ -172,7 +193,8 @@ class InstalarReceiver : BroadcastReceiver() {
                 try { c.startActivity(confirmar) } catch (e: Exception) { Log.w("CentralS10", "confirmação: $e") }
             }
             PackageInstaller.STATUS_SUCCESS -> Log.i("CentralS10", "atualizado")
-            else -> Log.w("CentralS10", "falha ao instalar: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+            else -> { val m = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                Log.w("CentralS10", "falha ao instalar: $m"); Diario.anotar("instalação falhou: $m") }
         }
     }
 }

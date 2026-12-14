@@ -42,13 +42,6 @@ class MainActivity : Activity() {
             startActivity(Intent(this, InicioActivity::class.java))
             finish(); return
         }
-        // Rádio S10: o botão NAVI (Central escolhida como "Aplicação Navi") abre o app pelo ícone -> assistente de voz.
-        // Os ajustes continuam pelo botão "Ajustes" do assistente, pela notificação e pelo botão S10 da tela inicial.
-        if (savedInstanceState == null && doIcone && Prefs.modo(this) == Prefs.MODO_RADIO && Prefs.ehS10(this)
-            && !intent.getBooleanExtra(EXTRA_AJUSTES, false)) {
-            Assistente.abrir(this)
-            finish(); overridePendingTransition(0, 0); return
-        }
         raiz = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(40))
@@ -68,10 +61,6 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // NAVI com os ajustes já abertos por trás: também chama o assistente (e tira os ajustes da frente).
-        if (intent.hasCategory(Intent.CATEGORY_LAUNCHER) && Prefs.modo(this) == Prefs.MODO_RADIO && Prefs.ehS10(this)) {
-            Assistente.abrir(this); finish(); overridePendingTransition(0, 0); return
-        }
         tratarIntent(intent)
     }
 
@@ -226,6 +215,15 @@ class MainActivity : Activity() {
         botao("Abrir o painel OBD") { startActivity(Intent(this, PainelObdActivity::class.java)) }
         botao(if (Spotify.logado(this)) "Spotify conectado (entrar de novo)" else "Entrar no Spotify") {
             startActivity(Intent(this, SpotifyLoginActivity::class.java))
+        }
+        if (s10) {
+            val tem = Atualizador.assistenteInstalado(this)
+            botao(if (tem) "Assistente de voz (botão NAVI): instalado ✓ · escolher nos ajustes do rádio"
+                  else "Instalar o Assistente S10 (botão NAVI chama o assistente de voz)") {
+                if (tem) Atualizador.abrirAjustesRadio(this)
+                else if (!Atualizador.podeInstalar(this)) startActivity(Atualizador.telaPermissao(this))
+                else { Atualizador.instalarAssistente(this); android.widget.Toast.makeText(this, "Instalando… toque em Instalar se o Android pedir", android.widget.Toast.LENGTH_LONG).show() }
+            }
         }
         val continuar = Prefs.continuarMusica(this)
         botao("Continuar a música ao ligar o carro: " + if (continuar) "SIM" else "NÃO") {

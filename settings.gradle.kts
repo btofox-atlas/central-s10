@@ -7,3 +7,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "central-s10"
 include(":app")
+include(":assistente")

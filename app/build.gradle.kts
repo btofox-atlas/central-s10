@@ -55,3 +55,15 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
+
+// O app "Assistente S10" (módulo :assistente) vai dentro do APK da Central, em assets/assistente-s10.apk:
+// o botão "Instalar o Assistente S10" instala dali, sem internet.
+val assetsAssistente = layout.buildDirectory.dir("gerado/assistente")
+val copiarAssistente = tasks.register<Copy>("copiarAssistente") {
+    dependsOn(":assistente:assembleRelease")
+    from(project(":assistente").layout.buildDirectory.file("outputs/apk/release/assistente-release.apk"))
+    into(assetsAssistente)
+    rename { "assistente-s10.apk" }
+}
+android.sourceSets["main"].assets.srcDir(assetsAssistente)
+tasks.named("preBuild") { dependsOn(copiarAssistente) }

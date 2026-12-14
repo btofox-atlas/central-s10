@@ -29,6 +29,16 @@ import com.centrals10.app.Comandos.Cmd
 import org.json.JSONObject
 import kotlin.concurrent.thread
 
+/** Aberta pelo app "Assistente S10" (botão NAVI do rádio): chama o assistente e sai. */
+class AssistenteActivity : android.app.Activity() {
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        Assistente.abrir(this)
+        finish()
+        overridePendingTransition(0, 0)
+    }
+}
+
 /**
  * Assistente de voz: ouve um comando (reconhecimento do Google em pt-BR), mostra o que entendeu, faz e responde falando.
  * Janela por cima de tudo (como o ditado), para funcionar com o Waze aberto.
