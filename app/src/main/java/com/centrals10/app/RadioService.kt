@@ -54,6 +54,7 @@ class RadioService : Service() {
         application.registerActivityLifecycleCallbacks(contarTelas)
         principal.postDelayed({ voltarParaCentral() }, 2_500L)   // rádio acabou de ligar (ou o app reiniciou)
         principal.postDelayed({ voltarParaCentral() }, 6_000L)
+        principal.postDelayed({ acordarPpa() }, 3_000L)
         Radares.iniciar(this)
         PortaoGps.iniciar(this)
         Obd.iniciar(this)
@@ -129,6 +130,20 @@ class RadioService : Service() {
             // mesmo com a Central escolhida como Início. Então a Central volta para a frente sozinha.
             principal.postDelayed({ voltarParaCentral() }, 3_000L)
         }
+    }
+
+    /**
+     * O rádio fecha todos os apps ao desligar a chave. Logo depois de ligar, o PPA ON ainda não carregou as cenas
+     * e o comando do portão se perde calado (14/12/2026: 17:09 widget vazio, 17:10 apertou e não mexeu).
+     * Então abre o PPA ON por ~3 s para ele se conectar e volta para a Central.
+     */
+    private fun acordarPpa() {
+        if (Prefs.modo(this) != Prefs.MODO_RADIO || !Prefs.ehS10(this) || Prefs.portaoWidget(this) == 0) return
+        val pkg = Portoes.pacotePpa(this) ?: return
+        val i = packageManager.getLaunchIntentForPackage(pkg) ?: return
+        Diario.anotar("portão: acordando o PPA ON")
+        try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) } catch (_: Exception) { return }
+        principal.postDelayed({ voltarParaCentral(forcar = true) }, 3_000L)
     }
 
     private fun voltarParaCentral(forcar: Boolean = false) {

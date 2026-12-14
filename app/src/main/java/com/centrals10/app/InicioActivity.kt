@@ -156,15 +156,20 @@ class InicioActivity : Activity() {
         val idx = nomes.indexOfFirst { n -> n.contains("port") && (qual.isEmpty() || n.contains(qual.take(5))) }
             .takeIf { it >= 0 } ?: if (qual.isEmpty()) -1 else nomes.indexOfFirst { it.contains(qual.take(5)) }
         if (idx < 0) {
-            if (tentativa < 10) { h.postDelayed({ apertarPortao(qual, tentativa + 1, fim) }, 600); return }
+            // Logo depois de ligar o carro o PPA ON ainda está carregando ("nenhum cenário disponível"): espera até ~20 s.
+            if (tentativa == 8) Voz.falar(this, "O PPA ON ainda está carregando, espere um pouco")
+            if (tentativa == 8) Pilulas.info(this, "PPA ON carregando as cenas…")
+            if (tentativa < 33) { h.postDelayed({ apertarPortao(qual, tentativa + 1, fim) }, 600); return }
             Diario.anotar("portão pelo assistente: não achei \"$qual\" em $nomes")
             fim(); painelPortoes.visibility = View.VISIBLE
             Voz.falar(this, "Não achei o botão desse portão no painel. Toque nele na tela.")
             return
         }
-        Diario.anotar("portão pelo assistente: apertando \"${textos[idx].text}\"")
-        clicar(textos[idx])
-        h.postDelayed(fim, 400)
+        // Se as cenas acabaram de aparecer, o PPA ON ainda está se conectando: dá um tempo antes de apertar.
+        val espera = if (tentativa > 0) 2500L else 0L
+        Diario.anotar("portão pelo assistente: apertando \"${textos[idx].text}\"" + if (espera > 0) " (cenas acabaram de carregar, esperando ${espera / 1000.0} s)" else "")
+        val alvo = textos[idx]
+        h.postDelayed({ clicar(alvo); h.postDelayed(fim, 400) }, espera)
     }
 
     /** Aperta a view (ou o primeiro pai clicável); dentro de lista/grade do widget usa o clique do item. */
