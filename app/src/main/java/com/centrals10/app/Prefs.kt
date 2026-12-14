@@ -128,13 +128,15 @@ object Prefs {
     fun s10GlApresentado(c: Context): Boolean = sp(c).getBoolean("s10_gl_visto2", false)
     fun setS10GlApresentado(c: Context) = sp(c).edit().putBoolean("s10_gl_visto2", true).apply()
     /** Rádio: id do widget do PPA ON no painel dos portões (0 = ainda não escolhido). */
-    /** Casa do assistente ("me leva para casa"): guardada falando "aqui é minha casa". */
-    fun casa(c: Context): Destino? {
-        val la = sp(c).getString("casa_lat", null)?.toDoubleOrNull() ?: return null
-        val lo = sp(c).getString("casa_lon", null)?.toDoubleOrNull() ?: return null
-        return Destino("$la,$lo", la, lo, "Casa")
+    /** Lugares do assistente ("aqui é o barracão"): nome simples -> lat,lon. */
+    fun lugares(c: Context): org.json.JSONObject = try { org.json.JSONObject(sp(c).getString("lugares", "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+    fun lugar(c: Context, nome: String): Destino? {
+        val a = lugares(c).optJSONArray(nome) ?: return null
+        val la = a.optDouble(0); val lo = a.optDouble(1)
+        return Destino("$la,$lo", la, lo, nome.replaceFirstChar { it.uppercase() })
     }
-    fun setCasa(c: Context, lat: Double, lon: Double) = sp(c).edit().putString("casa_lat", lat.toString()).putString("casa_lon", lon.toString()).apply()
+    fun setLugar(c: Context, nome: String, lat: Double, lon: Double) =
+        sp(c).edit().putString("lugares", lugares(c).put(nome, org.json.JSONArray().put(lat).put(lon)).toString()).apply()
     fun portaoWidget(c: Context): Int = sp(c).getInt("portao_widget", 0)
     fun setPortaoWidget(c: Context, v: Int) = sp(c).edit().putInt("portao_widget", v).apply()
     /** Rádio: avisos do carro (porta aberta andando, seta esquecida, luzes acesas), espiando a carroceria. */

@@ -54,7 +54,7 @@ object Assistente {
     private lateinit var botoes: LinearLayout
 
     private const val EXEMPLOS = "Exemplos: \"abre o portão\" · \"me leva para casa\" · \"tocar Legião Urbana\" · " +
-        "\"quanto tem de diesel\" · \"como estão os pneus\" · \"aqui é minha casa\""
+        "\"quanto tem de diesel\" · \"como estão os pneus\" · \"aqui é minha casa\" · \"aqui é o barracão\""
 
     fun abrir(c: Context) = h.post {
         val app = c.applicationContext
@@ -179,18 +179,22 @@ object Assistente {
                 tela(c, InicioActivity::class.java) { putExtra(InicioActivity.EXTRA_PORTAO, cmd.qual ?: "") }
                 feito(c, "Acionando o portão" + when (cmd.qual) { "casa" -> " de casa"; "barracao" -> " do barracão"; else -> "" })
             }
-            is Cmd.Casa -> {
-                val casa = Prefs.casa(c)
-                if (casa == null) { naoEntendi(c, "Ainda não sei onde é sua casa. Quando estiver em casa, diga: aqui é minha casa."); return }
-                Navegar.abrir(c, casa); feito(c, "Indo para casa")
-            }
-            is Cmd.AquiCasa -> {
+            is Cmd.Aqui -> {
                 val l = ultimaPosicao(c)
                 if (l == null) { naoEntendi(c, "Não consegui a posição do GPS agora. Tente de novo daqui a pouco."); return }
-                Prefs.setCasa(c, l.first, l.second)
-                feito(c, "Pronto, guardei aqui como sua casa")
+                val novo = Prefs.lugar(c, cmd.nome) == null
+                Prefs.setLugar(c, cmd.nome, l.first, l.second)
+                Diario.anotar("lugar guardado: ${cmd.nome}")
+                feito(c, (if (novo) "Pronto, guardei aqui como " else "Pronto, atualizei ") + falado(cmd.nome), 3500)
             }
-            is Cmd.Ir -> { Navegar.abrir(c, Destino(cmd.destino)); feito(c, "Procurando ${cmd.destino}") }
+            is Cmd.Ir -> {
+                val guardado = Prefs.lugar(c, cmd.destino)
+                when {
+                    guardado != null -> { Navegar.abrir(c, guardado); feito(c, "Indo para " + falado(cmd.destino)) }
+                    cmd.destino == "casa" -> naoEntendi(c, "Ainda não sei onde é sua casa. Quando estiver em casa, diga: aqui é minha casa.")
+                    else -> { Navegar.abrir(c, Destino(cmd.destino)); feito(c, "Procurando ${cmd.destino}") }
+                }
+            }
             is Cmd.Tocar -> {
                 tDica.text = "Procurando…"
                 if (!Spotify.logado(c)) { naoEntendi(c, "Para tocar por nome, entre no Spotify nos ajustes da Central."); return }
@@ -242,6 +246,9 @@ object Assistente {
             }
         }
     }
+
+    /** Para falar o nome guardado (sem acento): "barracao" -> "barracão", "casa" -> "sua casa". */
+    private fun falado(nome: String) = when (nome) { "casa" -> "sua casa"; else -> nome.replace("barracao", "barracão").replace("galpao", "galpão") }
 
     /** Pressões em psi, na ordem da rede (DE, TE, DD, TD). DD = 220 kPa parado = sensor sem sinal. */
     private fun pneus(c: Context): String {

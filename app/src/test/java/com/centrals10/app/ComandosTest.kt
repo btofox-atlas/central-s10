@@ -15,12 +15,15 @@ class ComandosTest {
     }
 
     @Test fun casa() {
-        assertEquals(Cmd.Casa, c("S10, me leve para casa"))
-        assertEquals(Cmd.Casa, c("me leva pra casa"))
-        assertEquals(Cmd.Casa, c("rota para casa"))
-        assertEquals(Cmd.Casa, c("ir para minha casa"))
-        assertEquals(Cmd.AquiCasa, c("aqui é minha casa"))
-        assertEquals(Cmd.AquiCasa, c("salvar aqui como casa"))
+        assertEquals(Cmd.Ir("casa"), c("S10, me leve para casa"))
+        assertEquals(Cmd.Ir("casa"), c("me leva pra casa"))
+        assertEquals(Cmd.Ir("casa"), c("rota para casa"))
+        assertEquals(Cmd.Ir("casa"), c("ir para minha casa"))
+        assertEquals(Cmd.Aqui("casa"), c("aqui é minha casa"))
+        assertEquals(Cmd.Aqui("casa"), c("salvar aqui como casa"))
+        assertEquals(Cmd.Aqui("barracao"), c("S10 aqui é o barracão"))
+        assertEquals(Cmd.Ir("barracao"), c("me leva pro barracão"))
+        assertEquals(Cmd.Aqui("fazenda do joao"), c("guarda aqui como fazenda do João"))
     }
 
     @Test fun destino() {

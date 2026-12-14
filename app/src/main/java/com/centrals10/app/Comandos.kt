@@ -8,9 +8,8 @@ import java.text.Normalizer
 object Comandos {
     sealed class Cmd {
         data class Portao(val qual: String?) : Cmd()          // "casa", "barracao" ou null (o único / o primeiro)
-        object Casa : Cmd()
-        object AquiCasa : Cmd()
-        data class Ir(val destino: String) : Cmd()
+        data class Aqui(val nome: String) : Cmd()            // "aqui é o barracão": guarda o lugar com esse nome
+        data class Ir(val destino: String) : Cmd()           // lugar guardado (casa, barracao...) ou busca no Waze
         data class Tocar(val busca: String) : Cmd()
         object Continuar : Cmd()
         object Pausar : Cmd()
@@ -52,17 +51,18 @@ object Comandos {
             return Cmd.Portao(qual)
         }
 
-        // Casa
-        if (Regex("\\b(aqui e|aqui fica|essa e|esta e|salvar?|salva|guardar?|guarda|marcar?|marca)\\b.*\\bcasa\\b").containsMatchIn(t)
-            && !Regex("\\b(leva|leve|levar|ir|vai|vamos|rota|navegar|navega)\\b").containsMatchIn(t)) return Cmd.AquiCasa
+        // Lugares guardados ("aqui é minha casa", "aqui é o barracão") e ir até eles
+        val aqui = Regex("^(aqui e|aqui eh|aqui fica|esse lugar e|este lugar e|(salvar?|salva|guardar?|guarda|marcar?|marca|grava|gravar)( aqui| esse lugar| este lugar| o lugar)?( como)?) (.+)$")
+        aqui.find(t)?.let { m ->
+            val nome = lugar(m.groupValues[5])
+            if (nome.isNotEmpty() && !Regex("\\b(leva|leve|levar|ir|vai|vamos|rota|navegar|navega)\\b").containsMatchIn(t)) return Cmd.Aqui(nome)
+        }
         val ir = Regex("^(me )?(leva|leve|levar|levar me|ir|vai|vamos|va|rota|navegar|navega|navegacao|caminho|dirigir)( me)?( ate| para| pra| pro| pra a| para a| para o| a| ao| no| na)?\\b ?(.*)$")
         ir.find(t)?.let { m ->
-            val dest = m.groupValues[5].replace(Regex("^(a |o |ate |para |pra )"), "").trim()
-            if (dest.isEmpty()) return Cmd.NaoEntendi(frase)
-            if (Regex("^(minha |a minha )?casa$").matches(dest)) return Cmd.Casa
-            return Cmd.Ir(dest)
+            val dest = lugar(m.groupValues[5])
+            return if (dest.isEmpty()) Cmd.NaoEntendi(frase) else Cmd.Ir(dest)
         }
-        if (Regex("^(minha )?casa$").matches(t)) return Cmd.Casa
+        if (Regex("^(minha )?casa$").matches(t)) return Cmd.Ir("casa")
 
         // Volume
         if (Regex("\\bvolume\\b|\\bmais alto\\b|\\bmais baixo\\b").containsMatchIn(t)) {
@@ -95,6 +95,10 @@ object Comandos {
 
         return Cmd.NaoEntendi(frase)
     }
+
+    /** Nome do lugar sem artigos/possessivos: "o meu barracão" -> "barracao", "minha casa" -> "casa". */
+    fun lugar(t: String): String =
+        simples(t).replace(Regex("^((o|a|os|as|um|uma|ate|para|pra|pro)\\s+)*((meu|minha|nosso|nossa)\\s+)?"), "").trim()
 
     /** "1 psi = 6,895 kPa" */
     fun psi(kpa: Int) = Math.round(kpa / 6.895).toInt()
