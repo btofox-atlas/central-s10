@@ -83,7 +83,8 @@ object Prefs {
     fun ajustarIcone(c: Context) {
         val pm = c.packageManager
         val tr4 = !ehS10(c)
-        for ((nome, ligar) in listOf("LancadorS10" to !tr4, "LancadorTr4" to tr4)) {
+        val radio = modo(c) == MODO_RADIO
+        for ((nome, ligar) in listOf("LancadorS10" to !tr4, "LancadorTr4" to tr4, "AssistenteS10" to (radio && !tr4))) {
             val comp = android.content.ComponentName(c, "com.centrals10.app.$nome")
             val estado = if (ligar) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                          else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
@@ -128,6 +129,13 @@ object Prefs {
     fun s10GlApresentado(c: Context): Boolean = sp(c).getBoolean("s10_gl_visto2", false)
     fun setS10GlApresentado(c: Context) = sp(c).edit().putBoolean("s10_gl_visto2", true).apply()
     /** Rádio: id do widget do PPA ON no painel dos portões (0 = ainda não escolhido). */
+    /** Casa do assistente ("me leva para casa"): guardada falando "aqui é minha casa". */
+    fun casa(c: Context): Destino? {
+        val la = sp(c).getString("casa_lat", null)?.toDoubleOrNull() ?: return null
+        val lo = sp(c).getString("casa_lon", null)?.toDoubleOrNull() ?: return null
+        return Destino("$la,$lo", la, lo, "Casa")
+    }
+    fun setCasa(c: Context, lat: Double, lon: Double) = sp(c).edit().putString("casa_lat", lat.toString()).putString("casa_lon", lon.toString()).apply()
     fun portaoWidget(c: Context): Int = sp(c).getInt("portao_widget", 0)
     fun setPortaoWidget(c: Context, v: Int) = sp(c).edit().putInt("portao_widget", v).apply()
     /** Rádio: avisos do carro (porta aberta andando, seta esquecida, luzes acesas), espiando a carroceria. */

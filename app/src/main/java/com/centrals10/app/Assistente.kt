@@ -1,0 +1,282 @@
+package com.centrals10.app
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.location.LocationManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.centrals10.app.Comandos.Cmd
+import org.json.JSONObject
+import kotlin.concurrent.thread
+
+/** Aberta pelo botão NAVI do rádio (escolhida como "Aplicação Navi" nos ajustes de fábrica): chama o assistente e sai. */
+class AssistenteActivity : Activity() {
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        Assistente.abrir(this)
+        finish()
+        overridePendingTransition(0, 0)
+    }
+}
+
+/**
+ * Assistente de voz: ouve um comando (reconhecimento do Google em pt-BR), mostra o que entendeu, faz e responde falando.
+ * Janela por cima de tudo (como o ditado), para funcionar com o Waze aberto.
+ */
+object Assistente {
+    private val h = Handler(Looper.getMainLooper())
+    private var janela: View? = null
+    private var rec: SpeechRecognizer? = null
+    private var foco: AudioFocusRequest? = null
+    private lateinit var tFalado: TextView
+    private lateinit var tDica: TextView
+    private lateinit var mic: TextView
+    private lateinit var botoes: LinearLayout
+
+    private const val EXEMPLOS = "Exemplos: \"abre o portão\" · \"me leva para casa\" · \"tocar Legião Urbana\" · " +
+        "\"quanto tem de diesel\" · \"como estão os pneus\" · \"aqui é minha casa\""
+
+    fun abrir(c: Context) = h.post {
+        val app = c.applicationContext
+        if (janela != null) { fechar(app); return@post }   // apertar NAVI de novo fecha
+        if (!Ditado.temMicrofone(app)) {
+            Pilulas.mostrar(app, Pilulas.Aviso("Falta uma permissão", "Microfone (para o assistente)", Pilulas.Nivel.ATENCAO, icone = "mic",
+                acoes = listOf(Pilulas.Acao("Abrir o ajuste", true) { Ditado.abrirAjusteApp(app) })))
+            return@post
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(app)) { Pilulas.info(app, "Reconhecimento de voz indisponível"); return@post }
+        Ditado.fechar(app)
+        montar(app)
+        ouvir(app)
+    }
+
+    private fun dp(c: Context, v: Float) = (v * c.resources.displayMetrics.density).toInt()
+
+    private fun montar(c: Context) {
+        val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val raiz = FrameLayout(c).apply { setBackgroundColor(Color.argb(150, 5, 8, 10)); setOnClickListener { fechar(c) } }
+        val painel = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(c, 20f), dp(c, 18f), dp(c, 20f), dp(c, 20f)); isClickable = true
+            background = GradientDrawable().apply { setColor(Estilo.CARTAO); cornerRadius = dp(c, 26f).toFloat(); setStroke(dp(c, 1f), Estilo.LINHA) }
+        }
+        val titulo = TextView(c).apply { text = "Assistente ${Prefs.nomeCarro(c)}"; textSize = 15f; setTextColor(Estilo.TEXTO2) }
+        tFalado = TextView(c).apply { textSize = 24f; setTextColor(Estilo.TEXTO); minHeight = dp(c, 64f); setPadding(dp(c, 4f), dp(c, 10f), dp(c, 4f), dp(c, 10f)) }
+        mic = TextView(c).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Estilo.AZUL) }
+            Icones.emCima(this, "mic", Color.WHITE, dp(c, 40f))
+            setOnClickListener { if (rec != null) rec?.stopListening() else ouvir(c) }
+        }
+        tDica = TextView(c).apply { textSize = 14f; setTextColor(Estilo.TEXTO2); gravity = Gravity.CENTER; setPadding(0, dp(c, 10f), 0, 0) }
+        botoes = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
+        fun bot(t: String, principal: Boolean, f: () -> Unit) = botoes.addView(TextView(c).apply {
+            text = t; textSize = 17f; gravity = Gravity.CENTER; setPadding(0, dp(c, 14f), 0, dp(c, 14f))
+            setTextColor(if (principal) Estilo.AZUL_ESCURO else Color.WHITE); if (principal) typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply { setColor(if (principal) Estilo.AZUL else Estilo.LINHA); cornerRadius = dp(c, 16f).toFloat() }
+            setOnClickListener { f() }
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { rightMargin = dp(c, 8f) })
+        bot("Fechar", false) { fechar(c) }
+        bot("Falar de novo", true) { ouvir(c) }
+
+        painel.addView(titulo)
+        painel.addView(tFalado)
+        painel.addView(mic, LinearLayout.LayoutParams(dp(c, 76f), dp(c, 76f)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        painel.addView(tDica)
+        painel.addView(botoes, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(c, 10f) })
+        val dm = c.resources.displayMetrics
+        val larg = minOf((dm.widthPixels * 0.94f).toInt(), dp(c, 620f))
+        raiz.addView(painel, FrameLayout.LayoutParams(larg, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(c, 16f) })
+
+        @Suppress("DEPRECATION")
+        val tipo = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
+        val p = WindowManager.LayoutParams(MATCH_PARENT, MATCH_PARENT, tipo, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
+        try { wm.addView(raiz, p); janela = raiz } catch (e: Exception) { Diario.anotar("assistente: sem janela ($e)") }
+    }
+
+    private fun ouvir(c: Context) {
+        if (janela == null) return
+        tFalado.text = "Pode falar…"; tFalado.setTextColor(Estilo.TEXTO2)
+        tDica.text = EXEMPLOS; botoes.visibility = View.GONE; mic.visibility = View.VISIBLE
+        rec?.destroy()
+        val r = SpeechRecognizer.createSpeechRecognizer(c); rec = r
+        abaixarMusica(c)
+        r.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(p: Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(v: Float) { mic.alpha = (0.55f + (v + 2f) / 20f).coerceIn(0.55f, 1f) }
+            override fun onBufferReceived(b: ByteArray?) {}
+            override fun onEndOfSpeech() { mic.alpha = 1f }
+            override fun onError(e: Int) { rec = null; voltarMusica(c); entendeu(c, null) }
+            override fun onResults(b: Bundle?) { rec = null; voltarMusica(c); entendeu(c, b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()) }
+            override fun onPartialResults(b: Bundle?) {
+                val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+                if (t.isNotBlank()) { tFalado.text = t; tFalado.setTextColor(Estilo.TEXTO) }
+            }
+            override fun onEvent(t: Int, b: Bundle?) {}
+        })
+        r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true))
+    }
+
+    private fun entendeu(c: Context, frase: String?) {
+        if (janela == null) return
+        mic.visibility = View.GONE
+        if (frase.isNullOrBlank()) { naoEntendi(c, "Não ouvi nada."); return }
+        tFalado.text = frase; tFalado.setTextColor(Estilo.TEXTO)
+        val cmd = Comandos.interpretar(frase)
+        Diario.anotar("assistente: \"$frase\" -> ${cmd.javaClass.simpleName}")
+        executar(c, cmd)
+    }
+
+    private fun naoEntendi(c: Context, msg: String) {
+        tDica.text = "$msg\n$EXEMPLOS"
+        botoes.visibility = View.VISIBLE
+        Voz.falar(c, msg)
+    }
+
+    /** Responde, mostra a resposta e fecha a janela logo depois. */
+    private fun feito(c: Context, resposta: String, fecharEm: Long = 2500L) {
+        tDica.text = resposta
+        Voz.falar(c, resposta)
+        h.postDelayed({ fechar(c) }, fecharEm)
+    }
+
+    private fun tela(c: Context, cls: Class<*>, extra: (Intent.() -> Unit)? = null) =
+        try { c.startActivity(Intent(c, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).also { extra?.invoke(it) }) } catch (_: Exception) {}
+
+    private fun executar(c: Context, cmd: Cmd) {
+        when (cmd) {
+            is Cmd.Cancelar -> fechar(c)
+            is Cmd.NaoEntendi -> naoEntendi(c, "Não entendi.")
+            is Cmd.Portao -> {
+                if (Prefs.portaoWidget(c) == 0) { naoEntendi(c, "Primeiro ligue o painel de portões na tela inicial, no botão Portões."); return }
+                tela(c, InicioActivity::class.java) { putExtra(InicioActivity.EXTRA_PORTAO, cmd.qual ?: "") }
+                feito(c, "Acionando o portão" + when (cmd.qual) { "casa" -> " de casa"; "barracao" -> " do barracão"; else -> "" })
+            }
+            is Cmd.Casa -> {
+                val casa = Prefs.casa(c)
+                if (casa == null) { naoEntendi(c, "Ainda não sei onde é sua casa. Quando estiver em casa, diga: aqui é minha casa."); return }
+                Navegar.abrir(c, casa); feito(c, "Indo para casa")
+            }
+            is Cmd.AquiCasa -> {
+                val l = ultimaPosicao(c)
+                if (l == null) { naoEntendi(c, "Não consegui a posição do GPS agora. Tente de novo daqui a pouco."); return }
+                Prefs.setCasa(c, l.first, l.second)
+                feito(c, "Pronto, guardei aqui como sua casa")
+            }
+            is Cmd.Ir -> { Navegar.abrir(c, Destino(cmd.destino)); feito(c, "Procurando ${cmd.destino}") }
+            is Cmd.Tocar -> {
+                tDica.text = "Procurando…"
+                if (!Spotify.logado(c)) { naoEntendi(c, "Para tocar por nome, entre no Spotify nos ajustes da Central."); return }
+                thread {
+                    val r = try { Spotify.comando(c, JSONObject().put("acao", "voz").put("q", cmd.busca)) } catch (e: Exception) { JSONObject().put("erro", e.message) }
+                    h.post {
+                        val tocou = r.optString("tocou")
+                        if (tocou.isNotBlank()) feito(c, "Tocando $tocou") else naoEntendi(c, r.optString("erro").ifBlank { "Não achei ${cmd.busca}." })
+                    }
+                }
+            }
+            is Cmd.Continuar -> { if (!Midia.tocando) Midia.acao("play"); feito(c, "Tocando", 1200) }
+            is Cmd.Pausar -> { if (Midia.tocando) Midia.acao("play"); feito(c, "Pausado", 1200) }
+            is Cmd.Proxima -> { Midia.acao("proxima"); fechar(c) }
+            is Cmd.Anterior -> { Midia.acao("anterior"); fechar(c) }
+            is Cmd.Volume -> {
+                val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                repeat(Math.abs(cmd.passo)) {
+                    am.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (cmd.passo > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                }
+                fechar(c)
+            }
+            is Cmd.Diesel -> {
+                val n = Obd.valor("comb")
+                if (n == null) feito(c, "Ainda não tenho a leitura do tanque", 3500)
+                else {
+                    val litros = Math.round(n * Viagem.TANQUE_L / 100)
+                    feito(c, "Tanque com ${Math.round(n)} por cento, mais ou menos $litros litros", 4000)
+                }
+            }
+            is Cmd.Pneus -> feito(c, pneus(c), 7000)
+            is Cmd.Bateria -> {
+                val v = Obd.valor("v")
+                feito(c, if (v == null) "Ainda não tenho a leitura da bateria" else "Bateria com ${"%.1f".format(v).replace('.', ',')} volts", 3500)
+            }
+            is Cmd.Motor -> {
+                val t = Obd.valor("motor")
+                feito(c, if (t == null) "Ainda não tenho a temperatura do motor" else "Motor a ${Math.round(t)} graus", 3500)
+            }
+            is Cmd.Pagina -> {
+                when (cmd.nome) {
+                    "offroad" -> tela(c, OffroadActivity::class.java)
+                    "viagem" -> tela(c, ViagemActivity::class.java)
+                    "pneus" -> tela(c, PneusActivity::class.java)
+                    "obd" -> tela(c, PainelObdActivity::class.java)
+                    else -> tela(c, InicioActivity::class.java)
+                }
+                fechar(c)
+            }
+        }
+    }
+
+    /** Pressões em psi, na ordem da rede (DE, TE, DD, TD). DD = 220 kPa parado = sensor sem sinal. */
+    private fun pneus(c: Context): String {
+        val e = Carroceria.estado
+        val k = e.pneus ?: c.getSharedPreferences("pneus", Context.MODE_PRIVATE).getString("ultimo", null)
+            ?.split(",")?.mapNotNull { it.toIntOrNull() }?.toIntArray()?.takeIf { it.size == 4 }
+            ?: return "Ainda não tenho a leitura dos pneus. Os sensores só mandam com o carro andando."
+        fun p(v: Int, dd: Boolean = false) = if (v <= 0 || v >= 700 || (dd && v == 220)) "sem sinal" else "${Comandos.psi(v)}"
+        return "Pneus em libras: dianteiro esquerdo ${p(k[0])}, dianteiro direito ${p(k[2], true)}, " +
+            "traseiro esquerdo ${p(k[1])}, traseiro direito ${p(k[3])}"
+    }
+
+    @Suppress("MissingPermission")
+    private fun ultimaPosicao(c: Context): Pair<Double, Double>? = try {
+        val lm = c.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            .mapNotNull { try { lm.getLastKnownLocation(it) } catch (_: Exception) { null } }
+            .filter { System.currentTimeMillis() - it.time < 10 * 60_000L }
+            .maxByOrNull { it.time }?.let { it.latitude to it.longitude }
+    } catch (_: Exception) { null }
+
+    fun fechar(c: Context) {
+        h.removeCallbacksAndMessages(null)
+        rec?.destroy(); rec = null
+        voltarMusica(c)
+        janela?.let { try { (c.getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(it) } catch (_: Exception) {} }
+        janela = null
+    }
+
+    private fun abaixarMusica(c: Context) {
+        if (Build.VERSION.SDK_INT < 26 || foco != null) return
+        val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        foco = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).build()).build()
+        try { am.requestAudioFocus(foco!!) } catch (_: Exception) {}
+    }
+    private fun voltarMusica(c: Context) {
+        val f = foco ?: return; foco = null
+        if (Build.VERSION.SDK_INT >= 26) try { (c.getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocusRequest(f) } catch (_: Exception) {}
+    }
+}

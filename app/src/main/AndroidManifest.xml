@@ -71,6 +71,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <!-- Rádio: escolhido como "Aplicação Navi" nos ajustes de fábrica, o botão NAVI chama o assistente. -->
+        <activity
+            android:name=".AssistenteActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity-alias
+            android:name=".AssistenteS10"
+            android:targetActivity=".AssistenteActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Assistente S10">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <activity-alias
             android:name=".LancadorTr4"
             android:targetActivity=".MainActivity"

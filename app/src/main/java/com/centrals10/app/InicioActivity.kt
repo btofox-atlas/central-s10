@@ -129,6 +129,52 @@ class InicioActivity : Activity() {
         pedirPermissoes()
         // Estava no Offroad quando desligou: volta nele.
         if (s10 && savedInstanceState == null) Paginas.abrirAte(this, Prefs.paginaInicio(this))
+        pedidoPortao(intent)
+    }
+
+    // ================= Portão pelo assistente =================
+    private fun pedidoPortao(i: Intent?) {
+        val qual = i?.getStringExtra(EXTRA_PORTAO) ?: return
+        i.removeExtra(EXTRA_PORTAO)
+        if (!s10) return
+        abrirPortoes()
+        h.postDelayed({ apertarPortao(qual, 0) }, 1200)
+    }
+
+    /** Procura no widget do PPA ON o botão com o nome do portão (ou o primeiro com "portão") e aperta. */
+    private fun apertarPortao(qual: String, tentativa: Int) {
+        val textos = ArrayList<TextView>()
+        fun juntar(v: View) {
+            if (v is TextView && !v.text.isNullOrBlank()) textos += v
+            if (v is ViewGroup) for (k in 0 until v.childCount) juntar(v.getChildAt(k))
+        }
+        juntar(areaWidget)
+        val nomes = textos.map { Comandos.simples(it.text.toString()) }
+        val idx = nomes.indexOfFirst { n -> n.contains("port") && (qual.isEmpty() || n.contains(qual.take(5))) }
+            .takeIf { it >= 0 } ?: if (qual.isEmpty()) -1 else nomes.indexOfFirst { it.contains(qual.take(5)) }
+        if (idx < 0) {
+            if (tentativa < 6) { h.postDelayed({ apertarPortao(qual, tentativa + 1) }, 700); return }
+            Diario.anotar("portão pelo assistente: não achei \"$qual\" em $nomes")
+            Voz.falar(this, "Não achei o botão do portão no painel. Toque nele na tela.")
+            return
+        }
+        Diario.anotar("portão pelo assistente: apertando \"${textos[idx].text}\"")
+        clicar(textos[idx])
+    }
+
+    /** Aperta a view (ou o primeiro pai clicável); dentro de lista/grade do widget usa o clique do item. */
+    private fun clicar(v: View) {
+        var atual: View? = v
+        while (atual != null && atual !== areaWidget) {
+            val pai = atual.parent as? View
+            if (pai is android.widget.AdapterView<*>) {
+                val pos = pai.getPositionForView(atual)
+                pai.performItemClick(atual, pos, pai.getItemIdAtPosition(pos)); return
+            }
+            if (atual.isClickable) { atual.performClick(); return }
+            atual = pai
+        }
+        v.performClick()
     }
 
     /** Localização (GPS/clima), Bluetooth (adaptador OBD, Android 12+) e notificações (Android 13+). */
@@ -177,6 +223,7 @@ class InicioActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        pedidoPortao(intent)
         gaveta.visibility = View.GONE   // tocar em "Início" fecha a lista de apps
         painelMsgs.visibility = View.GONE
         checarWaze(true)
@@ -1170,6 +1217,7 @@ class InicioActivity : Activity() {
     }
 
     companion object {
+        const val EXTRA_PORTAO = "portao"
         /** Quem o Android abre no botão Início: "com.pacote/.Activity" (ResolverActivity = ninguém escolhido). */
         fun inicioPadrao(c: Context): String = try {
             val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
