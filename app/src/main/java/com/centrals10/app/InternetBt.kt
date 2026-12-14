@@ -1,0 +1,159 @@
+package com.centrals10.app
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothProfile
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+
+/**
+ * Internet do celular pelo Bluetooth (rádio, v0.99), só quando o Wi-Fi cai.
+ *
+ * O celular fica pareado no Bluetooth do ANDROID do rádio ("Toparea", não o módulo de chamadas) e com
+ * "Ancoragem Bluetooth" ligada. Sem Wi-Fi com internet por [ESPERA_SEM_WIFI], a Central conecta o perfil de
+ * internet (PAN); com o Wi-Fi de volta e firme por [ESPERA_COM_WIFI], desconecta. Ligado sempre não serve:
+ * no Android 10 o Bluetooth "ganha" do Wi-Fi e gastaria os dados do celular à toa.
+ * BluetoothPan.connect/disconnect não são públicos: vão por reflexão (liberados no Android 10).
+ */
+@SuppressLint("MissingPermission")
+object InternetBt {
+    private const val PAN = 5   // BluetoothProfile.PAN
+    private const val ESPERA_SEM_WIFI = 15_000L
+    private const val ESPERA_COM_WIFI = 20_000L
+
+    private val h = Handler(Looper.getMainLooper())
+    private var app: Context? = null
+    private var pan: BluetoothProfile? = null
+    private var iniciado = false
+
+    @Volatile var wifiOk = true; private set
+    private var mudouEm = SystemClock.elapsedRealtime()
+    private var ligadoPorMim = false
+    private var testeAte = 0L
+    @Volatile var estado = "parado"; private set
+
+    fun iniciar(c: Context) {
+        if (iniciado) return
+        iniciado = true
+        app = c.applicationContext
+        val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        // Pedir o Wi-Fi (e não só ouvir a rede padrão): assim o Android não derruba o Wi-Fi enquanto o Bluetooth está ligado,
+        // e a Central fica sabendo a hora que o Wi-Fi volta a ter internet.
+        val pedido = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
+        val redes = HashMap<Network, Boolean>()
+        fun recalcular() {
+            val ok = redes.values.any { it }
+            if (ok != wifiOk) { wifiOk = ok; mudouEm = SystemClock.elapsedRealtime(); Diario.anotar("internet bt: Wi-Fi ${if (ok) "com internet" else "sem internet"}") }
+        }
+        try {
+            cm.requestNetwork(pedido, object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(n: Network, nc: NetworkCapabilities) {
+                    h.post { redes[n] = nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED); recalcular() }
+                }
+                override fun onLost(n: Network) { h.post { redes.remove(n); recalcular() } }
+                override fun onUnavailable() { h.post { redes.clear(); recalcular() } }
+            })
+        } catch (e: Exception) { Diario.anotar("internet bt: não consegui vigiar o Wi-Fi ($e)") }
+        // Começa achando que não tem Wi-Fi até o Android dizer (se não houver Wi-Fi nenhum, nada chama o callback).
+        wifiOk = false; mudouEm = SystemClock.elapsedRealtime()
+        h.postDelayed(vigia, 5_000L)
+    }
+
+    private fun proxy(c: Context, depois: (BluetoothProfile) -> Unit) {
+        pan?.let { depois(it); return }
+        val ad = BluetoothAdapter.getDefaultAdapter() ?: return
+        try {
+            ad.getProfileProxy(c, object : BluetoothProfile.ServiceListener {
+                override fun onServiceConnected(p: Int, proxy: BluetoothProfile) { pan = proxy; depois(proxy) }
+                override fun onServiceDisconnected(p: Int) { pan = null }
+            }, PAN)
+        } catch (e: Exception) { estado = "sem perfil de internet ($e)" }
+    }
+
+    /** Celular escolhido, se ainda está pareado no Bluetooth do Android do rádio. */
+    fun celular(c: Context): BluetoothDevice? {
+        val end = Prefs.netBtAparelho(c) ?: return null
+        return try { BluetoothAdapter.getDefaultAdapter()?.bondedDevices?.firstOrNull { it.address == end } } catch (_: Exception) { null }
+    }
+
+    /** Aparelhos pareados no Bluetooth do Android do rádio (para escolher o celular). */
+    fun pareados(): List<BluetoothDevice> = try { BluetoothAdapter.getDefaultAdapter()?.bondedDevices?.toList() ?: emptyList() } catch (_: Exception) { emptyList() }
+
+    fun conectado(): Boolean {
+        val c = app ?: return false
+        val d = celular(c) ?: return false
+        return try { pan?.getConnectionState(d) == BluetoothProfile.STATE_CONNECTED } catch (_: Exception) { false }
+    }
+
+    private val vigia = object : Runnable {
+        override fun run() {
+            val c = app ?: return
+            try { decidir(c) } catch (e: Exception) { estado = "erro: $e" }
+            h.postDelayed(this, 5_000L)
+        }
+    }
+
+    private fun decidir(c: Context) {
+        val d = celular(c)
+        when {
+            !Prefs.netBt(c) -> { estado = "desligado nos ajustes"; if (ligadoPorMim) trocar(c, d, false, "desligado nos ajustes") }
+            d == null -> estado = if (Prefs.netBtAparelho(c) == null) "celular não escolhido" else "celular não está pareado no Bluetooth do rádio"
+            else -> {
+                val tempo = SystemClock.elapsedRealtime() - mudouEm
+                val teste = SystemClock.elapsedRealtime() < testeAte
+                val con = conectado()
+                estado = (if (wifiOk) "Wi-Fi com internet" else "sem Wi-Fi") + " · " + (if (con) "internet do celular LIGADA" else "internet do celular desligada") +
+                    (if (teste) " (teste)" else "")
+                when {
+                    (teste || (!wifiOk && tempo > ESPERA_SEM_WIFI)) && !con -> trocar(c, d, true, if (teste) "teste" else "Wi-Fi sem internet há ${tempo / 1000} s")
+                    !teste && wifiOk && tempo > ESPERA_COM_WIFI && con && ligadoPorMim -> trocar(c, d, false, "Wi-Fi voltou")
+                }
+            }
+        }
+    }
+
+    private var ultimaTentativa = 0L
+    private fun trocar(c: Context, d: BluetoothDevice?, ligar: Boolean, motivo: String) {
+        if (d == null) return
+        if (ligar && SystemClock.elapsedRealtime() - ultimaTentativa < 30_000L) return   // não insistir a cada 5 s
+        if (ligar) ultimaTentativa = SystemClock.elapsedRealtime()
+        proxy(c) { p ->
+            val ok = try {
+                p.javaClass.getMethod(if (ligar) "connect" else "disconnect", BluetoothDevice::class.java).invoke(p, d) as? Boolean ?: false
+            } catch (e: Exception) { Diario.anotar("internet bt: ${if (ligar) "ligar" else "desligar"} falhou (${e.cause ?: e})"); false }
+            if (ok) ligadoPorMim = ligar
+            Diario.anotar("internet bt: ${if (ligar) "ligando" else "desligando"} pelo ${d.name ?: d.address} ($motivo) -> ${if (ok) "pedido aceito" else "recusado"}")
+            if (ligar) h.postDelayed({
+                Diario.anotar("internet bt: depois de 10 s ${if (conectado()) "CONECTADO" else "não conectou (a Ancoragem Bluetooth está ligada no celular?)"}")
+            }, 10_000L)
+        }
+    }
+
+    /** Teste pelo PC ou pelos ajustes: liga a internet do celular agora por [segundos], mesmo com Wi-Fi. */
+    fun testar(c: Context, segundos: Int) {
+        iniciar(c)
+        testeAte = SystemClock.elapsedRealtime() + segundos * 1000L
+        ultimaTentativa = 0L
+        h.post { try { decidir(c) } catch (_: Exception) {} }
+        h.postDelayed({ testeAte = 0L; if (ligadoPorMim && wifiOk) trocar(c, celular(c), false, "fim do teste") }, segundos * 1000L + 500L)
+    }
+
+    fun parar(c: Context) { testeAte = 0L; trocar(c, celular(c), false, "pedido pelo PC") }
+
+    fun texto(c: Context): String = buildString {
+        append("estado: $estado\n")
+        append("ligado nos ajustes: ${Prefs.netBt(c)}\n")
+        append("celular escolhido: ${Prefs.netBtAparelho(c) ?: "-"} (${celular(c)?.name ?: "não pareado"})\n")
+        append("pareados no Bluetooth do Android: ${pareados().joinToString { "${it.name} ${it.address}" }}\n")
+        append("Wi-Fi com internet: $wifiOk (há ${(SystemClock.elapsedRealtime() - mudouEm) / 1000} s)\n")
+        append("conectado: ${conectado()}  ligado pela Central: $ligadoPorMim\n")
+    }
+}

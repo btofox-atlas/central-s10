@@ -143,6 +143,11 @@ object Prefs {
     fun avisosCarro(c: Context): Boolean = sp(c).getBoolean("avisos_carro", true)
     fun setAvisosCarro(c: Context, v: Boolean) = sp(c).edit().putBoolean("avisos_carro", v).apply()
     /** Rádio: ao ligar, continuar a música que estava tocando quando o carro desligou. */
+    /** Internet do celular pelo Bluetooth quando o Wi-Fi cai (rádio) e o endereço do celular escolhido. */
+    fun netBt(c: Context): Boolean = sp(c).getBoolean("net_bt", true)
+    fun setNetBt(c: Context, v: Boolean) = sp(c).edit().putBoolean("net_bt", v).apply()
+    fun netBtAparelho(c: Context): String? = sp(c).getString("net_bt_aparelho", null)
+    fun setNetBtAparelho(c: Context, v: String?) = sp(c).edit().putString("net_bt_aparelho", v).apply()
     fun continuarMusica(c: Context): Boolean = sp(c).getBoolean("continuar_musica", true)
     fun setContinuarMusica(c: Context, v: Boolean) = sp(c).edit().putBoolean("continuar_musica", v).apply()
     /** Rádio: estava tocando ao desligar? (app da música e se tocava) */

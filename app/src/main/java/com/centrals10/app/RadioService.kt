@@ -58,6 +58,7 @@ class RadioService : Service() {
         Obd.iniciar(this)
         Viagem.iniciar(this)
         EloRadio.iniciar(this) { processar(it) }
+        InternetBt.iniciar(this)
         ServidorPc.iniciar(this)
         try { SinaisCentral.iniciar(this) } catch (_: Exception) {}
         principal.postDelayed(verificarAtualizacao, 60_000L)    // 1 min depois de ligar

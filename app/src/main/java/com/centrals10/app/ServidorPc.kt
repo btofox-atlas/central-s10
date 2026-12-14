@@ -87,6 +87,10 @@ object ServidorPc {
                         "/ajustes" -> texto(200, SinaisCentral.foto(app))
                         "/btteste" -> { BtTeste.iniciar(app, true, (q["s"] ?: "90").toIntOrNull() ?: 90); texto(200, "teste Bluetooth ligado") }
                         "/btlog" -> texto(200, BtTeste.texto())
+                        "/internetbt" -> {
+                            when (q["acao"]) { "ligar" -> InternetBt.testar(app, (q["s"] ?: "60").toIntOrNull() ?: 60); "desligar" -> InternetBt.parar(app) }
+                            texto(200, InternetBt.texto(app))
+                        }
                         "/diario" -> texto(200, Diario.texto())
                         "/usos" -> texto(200, Investiga.usos(app, (q["h"] ?: "3").toIntOrNull() ?: 3))
                         "/pacotes" -> texto(200, Investiga.pacotes(app))

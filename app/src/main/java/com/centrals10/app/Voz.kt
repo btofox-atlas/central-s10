@@ -16,6 +16,12 @@ object Voz {
     private val depois = HashMap<String, () -> Unit>()
     private var n = 0
 
+    /** O aparelho tem um programa de fala (motor de voz)? O rádio veio sem nenhum: aí nada é falado. */
+    fun temMotor(c: Context): Boolean = try {
+        c.packageManager.queryIntentServices(android.content.Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0).isNotEmpty()
+    } catch (_: Exception) { true }
+    private var avisouSemMotor = false
+
     private var app: Context? = null
 
     /** Volume da voz em relação à música (Prefs.vozVolume / 10). */
@@ -33,7 +39,10 @@ object Voz {
             tts = TextToSpeech(c.applicationContext) { st ->
                 h.post {
                     pronto = st == TextToSpeech.SUCCESS
-                    if (!pronto) { fila.forEach { it.second?.invoke() }; fila.clear(); tts = null; return@post }
+                    if (!pronto) {
+                        if (!avisouSemMotor) { avisouSemMotor = true; Diario.anotar("voz: não falou (status $st, motor de fala instalado: ${app?.let { temMotor(it) }})") }
+                        fila.forEach { it.second?.invoke() }; fila.clear(); tts = null; return@post
+                    }
                     tts?.language = Locale("pt", "BR")
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(id: String?) {}

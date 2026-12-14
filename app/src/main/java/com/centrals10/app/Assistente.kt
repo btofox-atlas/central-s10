@@ -164,7 +164,8 @@ object Assistente {
 
     private fun ouvir(c: Context) {
         if (janela == null) return
-        tFalado.text = "Pode falar…"; tFalado.setTextColor(Estilo.TEXTO2)
+        tFalado.text = "Pode falar…"; tFalado.setTextColor(Estilo.TEXTO2); disse = ""
+        tFalado.textSize = 24f; tFalado.typeface = Typeface.DEFAULT; tFalado.setCompoundDrawables(null, null, null, null)
         tDica.text = EXEMPLOS; botoes.visibility = View.VISIBLE; mic.visibility = View.VISIBLE
         rec?.destroy()
         val r = SpeechRecognizer.createSpeechRecognizer(c); rec = r
@@ -192,24 +193,50 @@ object Assistente {
     private fun entendeu(c: Context, frase: String?) {
         if (janela == null) return
         mic.visibility = View.GONE
-        if (frase.isNullOrBlank()) { naoEntendi(c, "Não ouvi nada."); return }
-        tFalado.text = frase; tFalado.setTextColor(Estilo.TEXTO)
+        if (frase.isNullOrBlank()) { naoEntendi(c, "Não ouvi nada. Fale perto do rádio."); return }
+        tFalado.text = frase; tFalado.setTextColor(Estilo.TEXTO); disse = frase
         val cmd = Comandos.interpretar(frase)
         Diario.anotar("assistente: \"$frase\" -> ${cmd.javaClass.simpleName}")
         executar(c, cmd)
     }
 
-    private fun naoEntendi(c: Context, msg: String) {
-        tDica.text = "$msg\n$EXEMPLOS"
-        botoes.visibility = View.VISIBLE
-        Voz.falar(c, msg)
+    private var disse = ""
+
+    /** Mostra a resposta GRANDE no lugar da frase (cor = deu certo ou não), toca um bipe e fala (se o rádio tiver voz). */
+    private fun mostrarResposta(c: Context, resposta: String, ok: Boolean) {
+        tFalado.text = resposta
+        tFalado.textSize = 26f
+        tFalado.typeface = Typeface.DEFAULT_BOLD
+        tFalado.setTextColor(if (ok) Estilo.VERDE else Estilo.AMBAR)
+        Icones.antes(tFalado, if (ok) "ok" else "info", if (ok) Estilo.VERDE else Estilo.AMBAR)
+        bipe(ok)
+        Voz.falar(c, resposta)
     }
 
-    /** Responde, mostra a resposta e fecha a janela logo depois. */
+    private fun bipe(ok: Boolean) = try {
+        val t = android.media.ToneGenerator(AudioManager.STREAM_MUSIC, 90)
+        t.startTone(if (ok) android.media.ToneGenerator.TONE_PROP_ACK else android.media.ToneGenerator.TONE_PROP_NACK, 300)
+        h.postDelayed({ t.release() }, 600)
+    } catch (_: Exception) {}
+
+    /** Linha de baixo: o que a pessoa disse (e, sem voz no rádio, como ter a resposta falada). */
+    private fun rodape(c: Context): String {
+        val falou = if (disse.isNotBlank()) "Você disse: \"$disse\"" else ""
+        val semVoz = if (Voz.temMotor(c)) "" else "Para ouvir a resposta falada, instale \"Serviços de fala do Google\" na Play Store do rádio."
+        return listOf(falou, semVoz).filter { it.isNotBlank() }.joinToString("\n")
+    }
+
+    private fun naoEntendi(c: Context, msg: String) {
+        mostrarResposta(c, msg, false)
+        tDica.text = listOf(rodape(c), EXEMPLOS).filter { it.isNotBlank() }.joinToString("\n")
+        botoes.visibility = View.VISIBLE
+    }
+
+    /** Responde (grande, bipe e voz) e fecha a janela depois de dar tempo de ler. */
     private fun feito(c: Context, resposta: String, fecharEm: Long = 2500L) {
-        tDica.text = resposta
-        Voz.falar(c, resposta)
-        h.postDelayed({ fechar(c) }, fecharEm)
+        mostrarResposta(c, resposta, true)
+        tDica.text = rodape(c)
+        h.postDelayed({ fechar(c) }, maxOf(fecharEm, 4000L))
     }
 
     private fun tela(c: Context, cls: Class<*>, extra: (Intent.() -> Unit)? = null) =
@@ -222,7 +249,7 @@ object Assistente {
             is Cmd.Portao -> {
                 if (Prefs.portaoWidget(c) == 0) { naoEntendi(c, "Primeiro ligue o painel de portões na tela inicial, no botão Portões."); return }
                 tela(c, InicioActivity::class.java) { putExtra(InicioActivity.EXTRA_PORTAO, cmd.qual ?: "") }
-                feito(c, "Acionando o portão" + when (cmd.qual) { "casa" -> " de casa"; "barracao" -> " do barracão"; else -> "" })
+                feito(c, "Portão" + when (cmd.qual) { "casa" -> " de casa"; "barracao" -> " do barracão"; else -> "" } + " acionado")
             }
             is Cmd.Aqui -> {
                 val l = ultimaPosicao(c)

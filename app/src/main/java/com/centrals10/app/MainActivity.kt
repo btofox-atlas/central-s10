@@ -226,6 +226,26 @@ class MainActivity : Activity() {
                 else { Atualizador.instalarAssistente(this); android.widget.Toast.makeText(this, "Instalando… toque em Instalar se o Android pedir", android.widget.Toast.LENGTH_LONG).show() }
             }
         }
+        secao("Internet do celular pelo Bluetooth (quando o Wi-Fi cair)")
+        texto(InternetBt.estado)
+        botao("1. Parear o celular no Bluetooth do rádio") {
+            try { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+        texto("Na tela que abrir, toque em parear um novo aparelho e escolha o celular. No celular, aceite o pareamento.")
+        botao("2. Celular: " + (InternetBt.celular(this)?.name ?: "escolher")) {
+            val lista = InternetBt.pareados()
+            if (lista.isEmpty()) { android.widget.Toast.makeText(this, "Nenhum aparelho pareado ainda (passo 1)", android.widget.Toast.LENGTH_LONG).show(); return@botao }
+            android.app.AlertDialog.Builder(this).setTitle("Qual é o celular?")
+                .setItems(lista.map { (it.name ?: "?") + "  " + it.address }.toTypedArray()) { _, i -> Prefs.setNetBtAparelho(this, lista[i].address); montar() }
+                .show()
+        }
+        texto("3. No celular: Configurações > Conexões > Roteador Wi-Fi e ancoragem > Ancoragem Bluetooth: ligar (e deixar ligada).")
+        val netBt = Prefs.netBt(this)
+        botao("Usar a internet do celular quando o Wi-Fi cair: " + if (netBt) "SIM" else "NÃO") { Prefs.setNetBt(this, !netBt); montar() }
+        botao("Testar agora (liga por 1 minuto)") {
+            InternetBt.testar(this, 60)
+            android.widget.Toast.makeText(this, "Ligando a internet do celular por 1 minuto…", android.widget.Toast.LENGTH_LONG).show()
+        }
         val continuar = Prefs.continuarMusica(this)
         botao("Continuar a música ao ligar o carro: " + if (continuar) "SIM" else "NÃO") {
             Prefs.setContinuarMusica(this, !continuar); montar()

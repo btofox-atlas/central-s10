@@ -60,11 +60,14 @@ object Midia {
     // ---------- Continuar a música ao ligar o carro ----------
     // Tocando: guarda na hora. Parou: só guarda "parado" se continuar parado 20 s com a tela ligada
     // (quando o carro desliga a tela apaga junto, então a pausa do desligamento não conta).
-    private val guardarParado = Runnable {
+    private val guardarParado: Runnable = Runnable {
         val c = app ?: return@Runnable
         val pm = c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
         val ctl = controle ?: return@Runnable            // sem app de música aberto: não sei de nada
-        if (SystemClock.elapsedRealtime() < retomandoAte) return@Runnable
+        // Logo depois de ligar o carro a música pode parar sozinha (o app ainda subindo): isso não é "você parou".
+        // Espera o fim da janela e confere de novo.
+        val falta = retomandoAte - SystemClock.elapsedRealtime()
+        if (falta > 0) { h.postDelayed(guardarParado, falta + 20_000L); return@Runnable }
         if (!tocando && pm.isInteractive) { Prefs.setMusicaAoDesligar(c, ctl.packageName, false); Diario.anotar("música: parada (guardado)") }
     }
     private var retomandoAte = 0L
@@ -82,7 +85,7 @@ object Midia {
     fun retomar(c: Context) {
         app = c.applicationContext
         h.removeCallbacks(guardarParado)
-        retomandoAte = SystemClock.elapsedRealtime() + 40_000L
+        retomandoAte = SystemClock.elapsedRealtime() + 120_000L   // 2 min sem guardar "parado"
         for ((n, espera) in listOf(6_000L, 14_000L, 22_000L, 30_000L, 40_000L).withIndex())
             h.postDelayed({ tentarRetomar(c.applicationContext, n) }, espera)
     }
