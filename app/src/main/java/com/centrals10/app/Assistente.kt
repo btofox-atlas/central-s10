@@ -42,8 +42,8 @@ class AssistenteReceiver : android.content.BroadcastReceiver() {
 class AssistenteActivity : android.app.Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        Assistente.voltarDepois(this)   // antes de fechar: a tela de fábrica (que fica embaixo do NAVI) não chega a aparecer
         Assistente.abrir(this)
-        Assistente.voltarDepois(this)
         finish()
         overridePendingTransition(0, 0)
     }
@@ -68,27 +68,18 @@ object Assistente {
 
     /** Telas que o rádio põe no meio quando o NAVI é apertado (a tela de fábrica, que mostra o "defina a inicialização"). */
     private val NO_MEIO = setOf("com.dofun.variety", "android", "com.android.systemui", Atualizador.PKG_ASSISTENTE)
-    private val hVolta = Handler(Looper.getMainLooper())
-
+    
     /**
      * O NAVI passa pela tela de fábrica do rádio: quando o app "Assistente S10" fecha, o rádio fica nela
      * (e ela pede para "definir a inicialização padrão"). Então, logo depois, traz de volta o app que estava na frente.
      */
     fun voltarDepois(c: Context) {
         val app = c.applicationContext
-        val antes = ultimoNaFrente(app, depoisDe = 0L)
-        val desde = System.currentTimeMillis()
-        Diario.anotar("assistente: antes do NAVI estava $antes")
-        hVolta.removeCallbacksAndMessages(null)
-        for (t in listOf(600L, 1500L, 3000L)) hVolta.postDelayed({
-            val agora = ultimoNaFrente(app, desde, todos = true)
-            if (agora != null && agora.substringBefore('/') !in NO_MEIO) return@postDelayed
-            val pkg = antes?.substringBefore('/')
-            val i = if (pkg == null || pkg == app.packageName || pkg in TelaDividida.NAVS_PUB) Intent(app, InicioActivity::class.java)
-                    else app.packageManager.getLaunchIntentForPackage(pkg) ?: Intent(app, InicioActivity::class.java)
-            Diario.anotar("assistente: na frente ${agora ?: "?"}, voltando para ${i.component?.className ?: pkg}")
-            try { app.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
-        }, t)
+        val pkg = ultimoNaFrente(app, depoisDe = 0L)?.substringBefore('/')
+        val i = if (pkg == null || pkg == app.packageName || pkg in TelaDividida.NAVS_PUB) Intent(app, InicioActivity::class.java)
+                else app.packageManager.getLaunchIntentForPackage(pkg) ?: Intent(app, InicioActivity::class.java)
+        Diario.anotar("assistente: NAVI, mantendo ${i.component?.className ?: pkg} na frente")
+        try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) } catch (_: Exception) {}
     }
 
     /** Último app que abriu na tela (pacote/tela), pelo "Acesso ao uso". todos = conta também a tela de fábrica. */
