@@ -1,0 +1,24 @@
+package com.centrals10.app
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+
+/**
+ * O sistema do rádio (DoFun/TW) fecha todos os apps quando a chave desliga e, ao ligar, avisa os apps com
+ * "com.unisound.intent.action.DO_WAKEUP / ACC_ON" (descoberto no manifesto dos apps de fábrica, 14/12/2026).
+ * A Central escuta esse aviso para subir logo, em vez de esperar alguém abrir.
+ */
+class AcordarReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        Diario.iniciar(c)
+        Diario.anotar("sistema (fábrica): ${i.action?.substringAfterLast('.')}")
+        if (Prefs.modo(c) == Prefs.MODO_RADIO && ehLigar(i.action)) RadioService.iniciar(c)
+    }
+
+    companion object {
+        private const val P = "com.unisound.intent.action."
+        val ACOES = listOf(P + "DO_WAKEUP", P + "DO_WAKEUP_DOFUN", P + "ACC_ON", P + "ACC_OFF", P + "DO_SLEEP", P + "DO_SHUTDOWN")
+        fun ehLigar(a: String?) = a == P + "DO_WAKEUP" || a == P + "DO_WAKEUP_DOFUN" || a == P + "ACC_ON"
+    }
+}

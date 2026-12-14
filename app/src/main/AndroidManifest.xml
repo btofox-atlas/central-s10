@@ -144,6 +144,20 @@
             </intent-filter>
         </receiver>
 
+        <!-- Rádio DoFun/TW: avisos de chave ligada/desligada (os apps de fábrica escutam os mesmos) -->
+        <receiver
+            android:name=".AcordarReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.unisound.intent.action.DO_WAKEUP" />
+                <action android:name="com.unisound.intent.action.DO_WAKEUP_DOFUN" />
+                <action android:name="com.unisound.intent.action.ACC_ON" />
+                <action android:name="com.unisound.intent.action.ACC_OFF" />
+                <action android:name="com.unisound.intent.action.DO_SLEEP" />
+                <action android:name="com.unisound.intent.action.DO_SHUTDOWN" />
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name=".OffroadActivity"
             android:exported="false"

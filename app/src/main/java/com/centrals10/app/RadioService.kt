@@ -49,9 +49,11 @@ class RadioService : Service() {
         Midia.retomar(this)
         // O rádio "dorme" quando desliga a chave: ao acordar, a tela liga de novo.
         try { registerReceiver(acordou, android.content.IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SHUTDOWN) }) } catch (_: Exception) {}
+            addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SHUTDOWN)
+            AcordarReceiver.ACOES.forEach { addAction(it) } }) } catch (_: Exception) {}
         application.registerActivityLifecycleCallbacks(contarTelas)
-        principal.postDelayed({ voltarParaCentral() }, 6_000L)   // rádio acabou de ligar (ou o app reiniciou)
+        principal.postDelayed({ voltarParaCentral() }, 2_500L)   // rádio acabou de ligar (ou o app reiniciou)
+        principal.postDelayed({ voltarParaCentral() }, 6_000L)
         Radares.iniciar(this)
         Obd.iniciar(this)
         Viagem.iniciar(this)
@@ -116,7 +118,7 @@ class RadioService : Service() {
     private val acordou = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             Diario.anotar("sistema: ${i.action?.substringAfterLast('.')}")
-            if (i.action != Intent.ACTION_SCREEN_ON) return
+            if (i.action != Intent.ACTION_SCREEN_ON && !AcordarReceiver.ehLigar(i.action)) return
             Midia.retomar(c)
             // O sistema do rádio abre a tela de fábrica ao acordar (e mostra "defina a inicialização padrão"),
             // mesmo com a Central escolhida como Início. Então a Central volta para a frente sozinha.
