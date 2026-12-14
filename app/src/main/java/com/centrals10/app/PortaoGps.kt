@@ -71,7 +71,10 @@ object PortaoGps {
             val (perguntar, arm) = decidir(armado[nome], dist, kmh)
             armado[nome] = arm
             // Chegando (veio de longe): fica só na carroceria para não perder a piscada do farol alto.
-            if ((arm && dist < FOCO) || perguntar) Obd.carroceriaAte = System.currentTimeMillis() + 60_000L
+            if ((arm && dist < FOCO) || perguntar) {
+                Obd.carroceriaAte = System.currentTimeMillis() + 60_000L
+                if (Portoes.precisaAcordar()) Portoes.acordar(c, "chegando perto de $nome")
+            }
             if (perguntar) {
                 Diario.anotar("portão pelo GPS: perto de $nome (${dist.toInt()} m, ${kmh.toInt()} km/h), perguntando")
                 Assistente.perguntarPortao(c, nome)

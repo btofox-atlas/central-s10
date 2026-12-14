@@ -141,7 +141,10 @@ class InicioActivity : Activity() {
         val estava = painelPortoes.visibility
         painelPortoes.alpha = 0f
         abrirPortoes()
-        h.postDelayed({ apertarPortao(qual, 0) { painelPortoes.visibility = estava; painelPortoes.alpha = 1f } }, 900)
+        // PPA ON fechado ou parado há muito tempo: acorda ele antes (senão o portão pode estar "offline" para ele)
+        val acordar = Portoes.precisaAcordar()
+        if (acordar) { Portoes.acordar(this, "antes de apertar o portão"); Pilulas.info(this, "Conectando o PPA ON…") }
+        h.postDelayed({ apertarPortao(qual, 0) { painelPortoes.visibility = estava; painelPortoes.alpha = 1f } }, if (acordar) 9000L else 900L)
     }
 
     /** Procura no widget do PPA ON o botão com o nome do portão (ou o primeiro com "portão") e aperta. */

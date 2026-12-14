@@ -97,7 +97,7 @@ object TelaDividida {
             Settings.Global.getInt(c.contentResolver, "enable_freeform_support", 0) == 1
 
     /** Chama uma função escondida do ActivityOptions (reflexão "por dentro": o Android 10 bloqueia o acesso direto). */
-    private fun chamar(o: ActivityOptions, nome: String, valor: Int): Boolean = try {
+    fun chamar(o: ActivityOptions, nome: String, valor: Int): Boolean = try {
         val getDeclared = Class::class.java.getMethod("getDeclaredMethod", String::class.java, arrayOf<Class<*>>()::class.java)
         val m = getDeclared.invoke(ActivityOptions::class.java, nome, arrayOf<Class<*>>(Int::class.javaPrimitiveType!!)) as java.lang.reflect.Method
         m.isAccessible = true

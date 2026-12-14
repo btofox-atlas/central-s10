@@ -139,11 +139,7 @@ class RadioService : Service() {
      */
     private fun acordarPpa() {
         if (Prefs.modo(this) != Prefs.MODO_RADIO || !Prefs.ehS10(this) || Prefs.portaoWidget(this) == 0) return
-        val pkg = Portoes.pacotePpa(this) ?: return
-        val i = packageManager.getLaunchIntentForPackage(pkg) ?: return
-        Diario.anotar("portão: acordando o PPA ON")
-        try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) } catch (_: Exception) { return }
-        principal.postDelayed({ voltarParaCentral(forcar = true) }, 3_000L)
+        Portoes.acordar(this, "carro ligado")
     }
 
     private fun voltarParaCentral(forcar: Boolean = false) {
