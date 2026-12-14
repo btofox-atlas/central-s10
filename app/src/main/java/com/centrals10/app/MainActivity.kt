@@ -917,6 +917,7 @@ class MainActivity : Activity() {
         if (Prefs.modo(this) == Prefs.MODO_RADIO) {
             val acessoPc = Prefs.acessoPc(this)
             botao("Acesso pelo PC na rede de casa: " + if (acessoPc) "SIM" else "NÃO") { Prefs.setAcessoPc(this, !acessoPc); montar() }
+            texto(DiarioNuvem.resumo(this))
         }
         botaoPequeno("Trocar modo (celular/rádio)") { Prefs.setModo(this, null); montar() }.also { raiz.addView(it) }
     }

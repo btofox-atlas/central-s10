@@ -92,6 +92,11 @@ object ServidorPc {
                             texto(200, InternetBt.texto(app))
                         }
                         "/diario" -> texto(200, Diario.texto())
+                        "/nuvem" -> {
+                            q["url"]?.let { Prefs.setDiarioUrl(app, it.takeIf { u -> u.startsWith("https://") }) }
+                            if (q["enviar"] != null || q["url"] != null) DiarioNuvem.enviarJa()
+                            texto(200, DiarioNuvem.texto(app))
+                        }
                         "/usos" -> texto(200, Investiga.usos(app, (q["h"] ?: "3").toIntOrNull() ?: 3))
                         "/pacotes" -> texto(200, Investiga.pacotes(app))
                         "/apk" -> {

@@ -26,6 +26,9 @@ object PortaoGps {
 
     private var app: Context? = null
     private val armado = HashMap<String, Boolean>()
+    /** Para o diário: o que já foi anotado nesta chegada (perto / no raio), e o motivo de estar desligado. */
+    private val anotado = HashMap<String, Int>()
+    private var motivoAnotado: String? = null
 
     fun iniciar(c: Context) {
         if (app != null) return
@@ -61,13 +64,33 @@ object PortaoGps {
 
     private fun novaPosicao(l: Location) {
         val c = app ?: return
-        if (!Prefs.ehS10(c) || !Prefs.portaoGps(c) || Prefs.portaoWidget(c) == 0) return
-        if (l.hasAccuracy() && l.accuracy > 50f) return
+        val motivo = when {
+            !Prefs.ehS10(c) -> "não é a S10"
+            !Prefs.portaoGps(c) -> "desligado nos ajustes"
+            Prefs.portaoWidget(c) == 0 -> "sem o widget do PPA ON"
+            COM_PORTAO.none { Prefs.lugar(c, it)?.lat != null } -> "nenhum lugar guardado (casa/barracão)"
+            else -> "ok"
+        }
+        if (motivo != motivoAnotado) {
+            motivoAnotado = motivo
+            Diario.anotar("portão pelo GPS: " + if (motivo == "ok") "vigiando " + COM_PORTAO.filter { Prefs.lugar(c, it)?.lat != null } else motivo)
+        }
+        if (motivo != "ok") return
+        val ruim = l.hasAccuracy() && l.accuracy > 50f
         val kmh = Obd.valor("vel") ?: if (l.hasSpeed()) l.speed * 3.6 else 0.0
         for (nome in COM_PORTAO) {
             val d = Prefs.lugar(c, nome) ?: continue
             val la = d.lat ?: continue; val lo = d.lon ?: continue
             val dist = metros(l.latitude, l.longitude, la, lo)
+            // Diário: entrou no raio de 900 m e no de 300 m (uma vez por chegada), com o porquê se não for perguntar.
+            val nivel = when { dist < PERTO -> 2; dist < FOCO -> 1; else -> 0 }
+            if (nivel == 0 && dist > LONGE) anotado.remove(nome)
+            if (nivel > (anotado[nome] ?: 0)) {
+                anotado[nome] = nivel
+                Diario.anotar("portão pelo GPS: $nome a ${dist.toInt()} m, ${kmh.toInt()} km/h, precisão ${if (l.hasAccuracy()) l.accuracy.toInt() else -1} m, " +
+                    "armado=${armado[nome]}" + if (ruim) " (GPS impreciso, ignorando)" else "")
+            }
+            if (ruim) continue
             val (perguntar, arm) = decidir(armado[nome], dist, kmh)
             armado[nome] = arm
             // Chegando (veio de longe): fica só na carroceria para não perder a piscada do farol alto.

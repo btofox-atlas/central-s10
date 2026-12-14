@@ -12,13 +12,14 @@ object Diario {
     private var arquivo: File? = null
     private val fmt = SimpleDateFormat("dd/MM HH:mm:ss", Locale.US)
 
-    fun iniciar(c: Context) { arquivo = File(c.filesDir, "diario.txt") }
+    fun iniciar(c: Context) { arquivo = File(c.filesDir, "diario.txt"); DiarioNuvem.iniciar(c) }
 
     @Synchronized fun anotar(texto: String) {
         val f = arquivo ?: return
         try {
             val linha = "${fmt.format(Date())} [${SystemClock.elapsedRealtime() / 1000}s] $texto\n"
             f.appendText(linha)
+            DiarioNuvem.guardar(linha)
             if (f.length() > 60_000) f.writeText(f.readText().takeLast(40_000))
         } catch (_: Exception) {}
     }

@@ -124,6 +124,7 @@ class RadioService : Service() {
     private val acordou = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             Diario.anotar("sistema: ${i.action?.substringAfterLast('.')}")
+            if (i.action?.endsWith("ACC_OFF") == true || i.action?.endsWith("DO_SHUTDOWN") == true) DiarioNuvem.enviarJa()
             if (i.action != Intent.ACTION_SCREEN_ON && !AcordarReceiver.ehLigar(i.action)) return
             Midia.retomar(c)
             // O sistema do rádio abre a tela de fábrica ao acordar (e mostra "defina a inicialização padrão"),

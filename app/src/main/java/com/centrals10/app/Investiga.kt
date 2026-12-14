@@ -19,10 +19,15 @@ import java.util.Locale
 object Investiga {
     private val fmt = SimpleDateFormat("dd/MM HH:mm:ss.SSS", Locale.US)
 
-    fun usos(c: Context, horas: Int): String = try {
-        val us = c.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+    fun usos(c: Context, horas: Int): String {
         val fim = System.currentTimeMillis()
-        val ev = us.queryEvents(fim - horas * 3_600_000L, fim)
+        return usosDesde(c, fim - horas * 3_600_000L, fim).ifEmpty { "(nenhum evento: falta 'Acesso ao uso' para a Central?)" }
+    }
+
+    /** Eventos de uso entre [inicio] e [fim] (vazio se nenhum). */
+    fun usosDesde(c: Context, inicio: Long, fim: Long): String = try {
+        val us = c.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val ev = us.queryEvents(inicio, fim)
         val e = UsageEvents.Event()
         val sb = StringBuilder()
         var n = 0
@@ -40,7 +45,7 @@ object Investiga {
                 .append(e.packageName).append(e.className?.let { " / $it" } ?: "").append('\n')
             n++
         }
-        if (n == 0) "(nenhum evento: falta 'Acesso ao uso' para a Central?)" else sb.toString()
+        sb.toString()
     } catch (e: Exception) { "erro: ${e.message}" }
 
     fun pacotes(c: Context): String = buildString {

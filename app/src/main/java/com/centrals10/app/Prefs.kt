@@ -152,6 +152,11 @@ object Prefs {
     /** Internet do celular pelo Bluetooth quando o Wi-Fi cai (rádio) e o endereço do celular escolhido. */
     fun netBt(c: Context): Boolean = sp(c).getBoolean("net_bt", true)
     fun setNetBt(c: Context, v: Boolean) = sp(c).edit().putBoolean("net_bt", v).apply()
+    /** Endereço do Apps Script do usuário que guarda o diário no Drive (segredo: só aqui, posto pelo PC). */
+    fun diarioUrl(c: Context): String? = sp(c).getString("diario_url", null)?.takeIf { it.startsWith("https://") }
+    fun setDiarioUrl(c: Context, v: String?) = sp(c).edit().putString("diario_url", v).apply()
+    fun diarioUsosDesde(c: Context): Long = sp(c).getLong("diario_usos_desde", 0L)
+    fun setDiarioUsosDesde(c: Context, v: Long) = sp(c).edit().putLong("diario_usos_desde", v).apply()
     fun netBtAparelho(c: Context): String? = sp(c).getString("net_bt_aparelho", null)
     fun setNetBtAparelho(c: Context, v: String?) = sp(c).edit().putString("net_bt_aparelho", v).apply()
     fun continuarMusica(c: Context): Boolean = sp(c).getBoolean("continuar_musica", true)

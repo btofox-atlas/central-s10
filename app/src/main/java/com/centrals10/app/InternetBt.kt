@@ -62,6 +62,24 @@ object InternetBt {
                 override fun onUnavailable() { h.post { redes.clear(); recalcular() } }
             })
         } catch (e: Exception) { Diario.anotar("internet bt: não consegui vigiar o Wi-Fi ($e)") }
+        // Diário: qual rede o rádio está usando de verdade (Wi-Fi, Bluetooth...) e se ela tem internet.
+        try {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                private var ultimo: String? = null
+                override fun onCapabilitiesChanged(n: Network, nc: NetworkCapabilities) {
+                    val tipo = when {
+                        nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                        nc.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "Bluetooth do celular"
+                        nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "dados móveis"
+                        nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "cabo/USB"
+                        else -> "outra"
+                    }
+                    val t = "$tipo, " + if (nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) "com internet" else "sem internet confirmada"
+                    if (t != ultimo) { ultimo = t; Diario.anotar("rede: $t") }
+                }
+                override fun onLost(n: Network) { ultimo = null; Diario.anotar("rede: nenhuma") }
+            })
+        } catch (_: Exception) {}
         // Começa achando que não tem Wi-Fi até o Android dizer (se não houver Wi-Fi nenhum, nada chama o callback).
         wifiOk = false; mudouEm = SystemClock.elapsedRealtime()
         h.postDelayed(vigia, 5_000L)
@@ -104,14 +122,15 @@ object InternetBt {
     private fun decidir(c: Context) {
         val d = celular(c)
         when {
-            !Prefs.netBt(c) -> { estado = "desligado nos ajustes"; if (ligadoPorMim) trocar(c, d, false, "desligado nos ajustes") }
-            d == null -> estado = if (Prefs.netBtAparelho(c) == null) "celular não escolhido" else "celular não está pareado no Bluetooth do rádio"
+            !Prefs.netBt(c) -> { estado = "desligado nos ajustes"; anotarSeMudou(estado); if (ligadoPorMim) trocar(c, d, false, "desligado nos ajustes") }
+            d == null -> { estado = if (Prefs.netBtAparelho(c) == null) "celular não escolhido" else "celular não está pareado no Bluetooth do rádio"; anotarSeMudou(estado) }
             else -> {
                 val tempo = SystemClock.elapsedRealtime() - mudouEm
                 val teste = SystemClock.elapsedRealtime() < testeAte
                 val con = conectado()
                 estado = (if (wifiOk) "Wi-Fi com internet" else "sem Wi-Fi") + " · " + (if (con) "internet do celular LIGADA" else "internet do celular desligada") +
                     (if (teste) " (teste)" else "")
+                anotarSeMudou(estado)
                 when {
                     (teste || (!wifiOk && tempo > ESPERA_SEM_WIFI)) && !con -> trocar(c, d, true, if (teste) "teste" else "Wi-Fi sem internet há ${tempo / 1000} s")
                     !teste && wifiOk && tempo > ESPERA_COM_WIFI && con && ligadoPorMim -> trocar(c, d, false, "Wi-Fi voltou")
@@ -119,6 +138,9 @@ object InternetBt {
             }
         }
     }
+
+    private var estadoAnotado: String? = null
+    private fun anotarSeMudou(e: String) { if (e != estadoAnotado) { estadoAnotado = e; Diario.anotar("internet bt: $e") } }
 
     private var ultimaTentativa = 0L
     private fun trocar(c: Context, d: BluetoothDevice?, ligar: Boolean, motivo: String) {
