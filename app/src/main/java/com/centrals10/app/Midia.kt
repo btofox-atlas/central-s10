@@ -85,10 +85,19 @@ object Midia {
     fun retomar(c: Context) {
         app = c.applicationContext
         h.removeCallbacks(guardarParado)
-        retomandoAte = SystemClock.elapsedRealtime() + 120_000L   // 2 min sem guardar "parado"
+        val agora = SystemClock.elapsedRealtime()
+        retomandoAte = agora + 120_000L   // 2 min sem guardar "parado"
+        // Ao ligar a chave chegam juntos: serviço criado, SCREEN_ON e o aviso de ligar do rádio. Cada um agendava
+        // mais 5 tentativas e elas rodavam em dobro/triplo (diário 14/12 17:38: três "retomar 0" no mesmo segundo).
+        // Uma série por vez: enquanto a anterior não acabou, o pedido novo é ignorado.
+        if (agora < serieAte) { Diario.anotar("retomar: já em andamento, pedido repetido ignorado"); return }
+        serieAte = agora + 45_000L
+        val serie = ++serieAtual
         for ((n, espera) in listOf(6_000L, 14_000L, 22_000L, 30_000L, 40_000L).withIndex())
-            h.postDelayed({ tentarRetomar(c.applicationContext, n) }, espera)
+            h.postDelayed({ if (serie == serieAtual) tentarRetomar(c.applicationContext, n) }, espera)
     }
+    private var serieAte = 0L
+    private var serieAtual = 0
 
     /** A Central na frente de novo (o RadioService preenche). */
     var voltarParaCentral: (() -> Unit)? = null

@@ -98,15 +98,40 @@ object Atualizador {
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + c.packageName))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    /** Um download por vez: a busca automática, o botão dos Ajustes e o "Instalar agora" da pílula
+     *  baixavam juntos para o mesmo arquivo e o Android recebia um APK misturado (INSTALL_PARSE_FAILED, 14/12). */
+    private val baixando = java.util.concurrent.atomic.AtomicBoolean(false)
+
     /** Baixa e instala. Faz acesso à internet: não chamar na tela principal. */
     fun baixarEInstalar(c: Context, v: Versao) {
-        val apk = File(c.cacheDir, "atualizacao.apk")
-        val con = URL(v.urlApk).openConnection() as HttpURLConnection
-        con.connectTimeout = 15000; con.readTimeout = 30000
-        con.setRequestProperty("User-Agent", "CentralS10")
-        con.inputStream.use { ent -> apk.outputStream().use { ent.copyTo(it) } }
-        con.disconnect()
-        instalar(c, apk)
+        if (!baixando.compareAndSet(false, true)) {
+            Diario.anotar("atualização: já está baixando, pedido ignorado")
+            throw IllegalStateException("A atualização já está sendo baixada, aguarde")
+        }
+        try {
+            val apk = File(c.cacheDir, "atualizacao.apk")
+            val parcial = File(c.cacheDir, "atualizacao.apk.parcial")
+            val con = URL(v.urlApk).openConnection() as HttpURLConnection
+            try {
+                con.connectTimeout = 15000; con.readTimeout = 30000
+                con.setRequestProperty("User-Agent", "CentralS10")
+                if (con.responseCode != 200) throw java.io.IOException("download: HTTP ${con.responseCode}")
+                val esperado = con.contentLengthLong
+                con.inputStream.use { ent -> parcial.outputStream().use { ent.copyTo(it) } }
+                // Só instala se chegou inteiro (a internet do Starlink/Bluetooth cai no meio).
+                if (esperado > 0 && parcial.length() != esperado)
+                    throw java.io.IOException("download incompleto: ${parcial.length()} de $esperado bytes")
+            } finally { con.disconnect() }
+            apk.delete()
+            if (!parcial.renameTo(apk)) throw java.io.IOException("não consegui preparar o arquivo da atualização")
+            Diario.anotar("atualização: baixada ${v.nome} (${apk.length()} bytes), instalando")
+            instalar(c, apk)
+        } catch (e: Exception) {
+            Diario.anotar("atualização: falhou ao baixar ${v.nome} ($e)")
+            throw e
+        } finally {
+            baixando.set(false)
+        }
     }
 
     const val PKG_ASSISTENTE = "com.centrals10.assistente"
