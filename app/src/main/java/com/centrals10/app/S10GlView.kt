@@ -114,10 +114,12 @@ class S10GlView(c: Context) : GLSurfaceView(c) {
         override fun onDrawFrame(gl: GL10?) {
             // ~25 quadros por segundo (economiza o rádio)
             val agora = System.currentTimeMillis()
-            val espera = 40 - (agora - ultimo)
+            val espera = (40 - (agora - ultimo)).coerceAtMost(40L)   // relógio voltou: não dorme mais que 40 ms
             if (ultimo != 0L && espera > 0) try { Thread.sleep(espera) } catch (_: InterruptedException) {}
             val t = System.currentTimeMillis()
-            val dt = if (ultimo == 0L) 0.0 else ((t - ultimo) / 1000.0).coerceAtMost(0.2)
+            // O relógio do rádio é acertado logo depois de ligar a chave e pode VOLTAR: dt negativo derrubava o app
+            // (diário 15/12 09:18:37 e 09:24:51, coerceIn com faixa vazia). Nunca menos que 0.
+            val dt = if (ultimo == 0L) 0.0 else ((t - ultimo) / 1000.0).coerceIn(0.0, 0.2)
             ultimo = t
 
             glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)

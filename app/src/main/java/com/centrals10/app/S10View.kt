@@ -104,7 +104,7 @@ class S10View(c: Context) : View(c) {
 
     override fun onDraw(canvas: Canvas) {
         val agora = System.currentTimeMillis()
-        val dt = if (ultimoQuadro == 0L) 0.0 else ((agora - ultimoQuadro) / 1000.0).coerceAtMost(0.2)
+        val dt = if (ultimoQuadro == 0L) 0.0 else ((agora - ultimoQuadro) / 1000.0).coerceIn(0.0, 0.2)   // relógio pode voltar ao ligar
         ultimoQuadro = agora
         atualizar(agora, dt)
         val w = width.toFloat(); val h = height.toFloat()

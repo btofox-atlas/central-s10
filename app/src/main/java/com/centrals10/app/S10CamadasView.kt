@@ -97,7 +97,7 @@ class S10CamadasView(c: Context) : View(c) {
 
     override fun onDraw(canvas: Canvas) {
         val agora = System.currentTimeMillis()
-        val dt = if (ultimoQuadro == 0L) 0f else ((agora - ultimoQuadro) / 1000f).coerceAtMost(0.2f)
+        val dt = if (ultimoQuadro == 0L) 0f else ((agora - ultimoQuadro) / 1000f).coerceIn(0f, 0.2f)   // relógio pode voltar ao ligar
         ultimoQuadro = agora
 
         val e = Carroceria.estado
