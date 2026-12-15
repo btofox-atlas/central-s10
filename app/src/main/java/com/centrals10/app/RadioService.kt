@@ -124,6 +124,7 @@ class RadioService : Service() {
         override fun onReceive(c: Context, i: Intent) {
             Diario.anotar("sistema: ${i.action?.substringAfterLast('.')}")
             if (i.action?.endsWith("ACC_OFF") == true || i.action?.endsWith("DO_SHUTDOWN") == true) DiarioNuvem.enviarJa()
+            if (AcordarReceiver.ehDesligar(i.action)) AcordarReceiver.desligouEm = android.os.SystemClock.elapsedRealtime()
             if (i.action != Intent.ACTION_SCREEN_ON && !AcordarReceiver.ehLigar(i.action)) return
             AcordarReceiver.ligouEm = android.os.SystemClock.elapsedRealtime()
             Midia.retomar(c)

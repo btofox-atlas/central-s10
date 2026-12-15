@@ -34,6 +34,8 @@ object InternetBt {
      */
     private const val ESPERA_AO_LIGAR = 60_000L
     private var subiuEm = SystemClock.elapsedRealtime()
+    private var telaApagada = false
+    private var voltouEm = 0L
 
     private val h = Handler(Looper.getMainLooper())
     private var app: Context? = null
@@ -148,9 +150,16 @@ object InternetBt {
                 val tempo = SystemClock.elapsedRealtime() - mudouEm
                 val teste = SystemClock.elapsedRealtime() < testeAte
                 val con = conectado()
-                val recemLigado = SystemClock.elapsedRealtime() - maxOf(subiuEm, AcordarReceiver.ligouEm) < ESPERA_AO_LIGAR
+                // Chave desligada ou tela apagada: o Bluetooth do rádio dorme e acorda junto; pedir a internet do celular
+                // nessa hora (ou logo depois) faz o rádio esquecer o pareamento (diário 15/12 09:14 e 10:52).
+                // Só conta "ligado" depois de ver a tela acesa de novo, e espera 60 s a partir daí.
+                val agora = SystemClock.elapsedRealtime()
+                val ligada = (c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive &&
+                    AcordarReceiver.ligouEm >= AcordarReceiver.desligouEm
+                if (!ligada) telaApagada = true else if (telaApagada) { telaApagada = false; voltouEm = agora }
+                val recemLigado = !ligada || agora - maxOf(subiuEm, AcordarReceiver.ligouEm, voltouEm) < ESPERA_AO_LIGAR
                 estado = (if (wifiOk) "Wi-Fi com internet" else "sem Wi-Fi") + " · " + (if (con) "internet do celular LIGADA" else "internet do celular desligada") +
-                    (if (teste) " (teste)" else "") + (if (recemLigado && !wifiOk && !con) " · esperando 60 s depois de ligar" else "")
+                    (if (teste) " (teste)" else "") + (if (!ligada) " · rádio desligado" else if (recemLigado && !wifiOk && !con) " · esperando 60 s depois de ligar" else "")
                 anotarSeMudou(estado)
                 when {
                     !teste && recemLigado && !wifiOk && !con -> {}   // esperando o Bluetooth do rádio acordar (estado já diz)
