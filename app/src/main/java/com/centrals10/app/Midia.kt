@@ -51,8 +51,14 @@ object Midia {
 
     private fun escolher(lista: List<MediaController>?) {
         controle?.unregisterCallback(cb)
-        // Prefere quem está tocando; senão, o primeiro da lista.
-        controle = lista?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: lista?.firstOrNull()
+        // Prefere quem está tocando; senão o app de música guardado (o último que tocou); senão um que não seja
+        // o "Bluetooth do celular" da central. Na TR4 a sessão com.android.bluetooth fica sempre ativa e em primeiro:
+        // com o Spotify pausado os botões da tela iam para ela e não faziam nada (diário 15/12 17:42).
+        val guardado = app?.let { musicaParaRetomar(it).first }   // TR4: sempre o Spotify
+        controle = lista?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            ?: lista?.firstOrNull { it.packageName == guardado }
+            ?: lista?.firstOrNull { !it.packageName.contains("bluetooth", true) }
+            ?: lista?.firstOrNull()
         controle?.registerCallback(cb, h)
         avisar(); guardar()
     }
