@@ -33,15 +33,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Rádio: ao ligar a chave o sistema reabre o app pelo ícone (que cai nos ajustes). Logo depois do
-        // app subir, o ícone leva para a tela inicial. Depois de 20 s o ícone volta a abrir os ajustes.
-        val doIcone = intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true
-        val recemLigado = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime() < 20_000L
-        if (savedInstanceState == null && doIcone && recemLigado && Prefs.modo(this) == Prefs.MODO_RADIO) {
-            Diario.anotar("ícone ao ligar: indo para a tela inicial")
-            startActivity(Intent(this, InicioActivity::class.java))
-            finish(); return
-        }
+        if (irParaInicioSeORadioAbriu(intent, savedInstanceState != null)) return
         raiz = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(40))
@@ -61,7 +53,28 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (irParaInicioSeORadioAbriu(intent)) return
         tratarIntent(intent)
+    }
+
+    /**
+     * Rádio: ao ligar a chave o sistema reabre o app pelo ícone (que cai nos ajustes) uns segundos depois.
+     * Até 20 s depois do app subir OU da chave ligar, o ícone leva para a tela inicial (15/12/2026: o app subiu
+     * com a chave ainda desligada e o rádio reabriu o ícone 28 s depois: ficava nos ajustes).
+     */
+    private fun irParaInicioSeORadioAbriu(i: Intent?, restaurada: Boolean = false): Boolean {
+        if (Prefs.modo(this) != Prefs.MODO_RADIO) return false
+        // Pelo ícone = categoria LAUNCHER ou o atalho LancadorS10/LancadorTr4 (o rádio pode abrir o atalho sem a categoria,
+        // ou restaurar a tela antiga: 15/12 o "ícone ao ligar" nunca apareceu no diário). Os botões da Central abrem a
+        // MainActivity direto, sem isso.
+        val doIcone = i?.hasCategory(Intent.CATEGORY_LAUNCHER) == true || i?.component?.className?.contains("Lancador") == true
+        Diario.anotar("ajustes abertos: ícone=$doIcone restaurada=$restaurada recém-ligado=${AcordarReceiver.recemLigado()} " +
+            "(${i?.component?.className?.substringAfterLast('.')}, ${i?.categories}, ${i?.action?.substringAfterLast('.')})")
+        if (!doIcone || !AcordarReceiver.recemLigado()) return false
+        Diario.anotar("ícone ao ligar: indo para a tela inicial")
+        startActivity(Intent(this, InicioActivity::class.java))
+        finish()
+        return true
     }
 
     private fun tratarIntent(i: Intent?) {

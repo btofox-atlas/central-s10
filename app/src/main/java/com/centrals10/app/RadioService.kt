@@ -125,6 +125,7 @@ class RadioService : Service() {
             Diario.anotar("sistema: ${i.action?.substringAfterLast('.')}")
             if (i.action?.endsWith("ACC_OFF") == true || i.action?.endsWith("DO_SHUTDOWN") == true) DiarioNuvem.enviarJa()
             if (i.action != Intent.ACTION_SCREEN_ON && !AcordarReceiver.ehLigar(i.action)) return
+            AcordarReceiver.ligouEm = android.os.SystemClock.elapsedRealtime()
             Midia.retomar(c)
             // O sistema do rádio abre a tela de fábrica ao acordar (e mostra "defina a inicialização padrão"),
             // mesmo com a Central escolhida como Início. Então a Central volta para a frente sozinha.

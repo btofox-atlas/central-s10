@@ -27,6 +27,13 @@ object InternetBt {
     private const val PAN = 5   // BluetoothProfile.PAN
     private const val ESPERA_SEM_WIFI = 15_000L
     private const val ESPERA_COM_WIFI = 20_000L
+    /**
+     * Depois de o app subir ou de a chave ligar, não tenta ligar a internet do celular por 60 s.
+     * 15/12/2026: tentando 18 s depois de subir (o Bluetooth do rádio ainda acordando), o pareamento com o celular
+     * SUMIU 5 s depois; com a função desligada, o pareamento sobreviveu ao desligar/ligar a chave.
+     */
+    private const val ESPERA_AO_LIGAR = 60_000L
+    private var subiuEm = SystemClock.elapsedRealtime()
 
     private val h = Handler(Looper.getMainLooper())
     private var app: Context? = null
@@ -43,6 +50,19 @@ object InternetBt {
         if (iniciado) return
         iniciado = true
         app = c.applicationContext
+        subiuEm = SystemClock.elapsedRealtime()
+        // Diário: quando o pareamento com o celular aparece ou some (para achar quem apaga).
+        try {
+            c.applicationContext.registerReceiver(object : android.content.BroadcastReceiver() {
+                override fun onReceive(x: Context, i: android.content.Intent) {
+                    val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
+                    val st = when (i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1)) {
+                        BluetoothDevice.BOND_BONDED -> "pareado"; BluetoothDevice.BOND_BONDING -> "pareando"; BluetoothDevice.BOND_NONE -> "DESPAREADO"; else -> "?"
+                    }
+                    Diario.anotar("bluetooth: ${d.name ?: d.address} $st")
+                }
+            }, android.content.IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
+        } catch (_: Exception) {}
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         // Pedir o Wi-Fi (e não só ouvir a rede padrão): assim o Android não derruba o Wi-Fi enquanto o Bluetooth está ligado,
         // e a Central fica sabendo a hora que o Wi-Fi volta a ter internet.
@@ -128,10 +148,12 @@ object InternetBt {
                 val tempo = SystemClock.elapsedRealtime() - mudouEm
                 val teste = SystemClock.elapsedRealtime() < testeAte
                 val con = conectado()
+                val recemLigado = SystemClock.elapsedRealtime() - maxOf(subiuEm, AcordarReceiver.ligouEm) < ESPERA_AO_LIGAR
                 estado = (if (wifiOk) "Wi-Fi com internet" else "sem Wi-Fi") + " · " + (if (con) "internet do celular LIGADA" else "internet do celular desligada") +
-                    (if (teste) " (teste)" else "")
+                    (if (teste) " (teste)" else "") + (if (recemLigado && !wifiOk && !con) " · esperando 60 s depois de ligar" else "")
                 anotarSeMudou(estado)
                 when {
+                    !teste && recemLigado && !wifiOk && !con -> {}   // esperando o Bluetooth do rádio acordar (estado já diz)
                     (teste || (!wifiOk && tempo > ESPERA_SEM_WIFI)) && !con -> trocar(c, d, true, if (teste) "teste" else "Wi-Fi sem internet há ${tempo / 1000} s")
                     !teste && wifiOk && tempo > ESPERA_COM_WIFI && con && ligadoPorMim -> trocar(c, d, false, "Wi-Fi voltou")
                 }

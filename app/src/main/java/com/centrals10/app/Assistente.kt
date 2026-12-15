@@ -190,7 +190,13 @@ object Assistente {
         try { wm.addView(raiz, p); janela = raiz } catch (e: Exception) { Diario.anotar("assistente: sem janela ($e)") }
     }
 
-    private fun ouvir(c: Context) {
+    /** Erros do reconhecimento que querem dizer "sem internet" (o rádio não tem o pacote de pt-BR offline):
+     *  1 tempo da rede, 2 rede, 4 servidor, 11 servidor desconectou, 12/13 idioma indisponível.
+     *  Diário 14/12 18:08: três erros 13 seguidos com o Wi-Fi do Starlink sem internet. */
+    private val ERROS_REDE = setOf(1, 2, 4, 11, 12, 13)
+    private const val SEM_REDE = "Sem internet agora: o reconhecimento de voz precisa de internet."
+
+    private fun ouvir(c: Context, tentativa: Int = 0) {
         if (janela == null) return
         tFalado.text = "Pode falar…"; tFalado.setTextColor(Estilo.TEXTO2); disse = ""
         tFalado.textSize = 24f; tFalado.typeface = Typeface.DEFAULT; tFalado.setCompoundDrawables(null, null, null, null)
@@ -209,9 +215,35 @@ object Assistente {
             override fun onRmsChanged(v: Float) { mic.alpha = (0.55f + (v + 2f) / 20f).coerceIn(0.55f, 1f) }
             override fun onBufferReceived(b: ByteArray?) {}
             override fun onEndOfSpeech() { mic.alpha = 1f }
-            override fun onError(e: Int) { rec = null; voltarMusica(c); Diario.anotar("assistente: erro do reconhecimento $e"); entendeu(c, null) }
-            override fun onResults(b: Bundle?) { rec = null; voltarMusica(c); entendeu(c, b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()) }
+            override fun onError(e: Int) {
+                if (rec !== r) return   // resposta atrasada de um reconhecedor que já foi trocado: não mexe no atual
+                rec = null
+                Diario.anotar("assistente: erro do reconhecimento $e" + if (tentativa > 0) " (tentativa ${tentativa + 1})" else "")
+                // 8 = ocupado: o anterior (ou o Waze, logo depois de abrir a navegação) ainda não soltou o microfone.
+                // Diário 14/12 18:10: três erros 8 seguidos. Espera um pouco e tenta de novo, no máximo 2 vezes.
+                if (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY && tentativa < 2) {
+                    try { r.destroy() } catch (_: Exception) {}
+                    h.postDelayed({ if (janela != null && rec == null) ouvir(c, tentativa + 1) }, 900L)
+                    return
+                }
+                voltarMusica(c)
+                if (e in ERROS_REDE && janela != null) {
+                    mic.visibility = View.GONE
+                    // Pergunta do portão: mantém os botões Abrir/Não (e a piscada do farol) até o prazo de 30 s.
+                    if (pergunta != null) { tDica.text = "$SEM_REDE\nToque em Abrir ou pisque o farol alto 2 vezes."; return }
+                    // Antes, aberto pelo farol, fechava calado e parecia que o assistente não funcionava.
+                    naoEntendi(c, SEM_REDE)
+                    if (porFarol) h.postDelayed({ if (rec == null) fechar(c) }, 5000L)   // não fecha se tocou "Falar de novo"
+                    return
+                }
+                entendeu(c, null)
+            }
+            override fun onResults(b: Bundle?) {
+                if (rec !== r) return
+                rec = null; voltarMusica(c); entendeu(c, b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
+            }
             override fun onPartialResults(b: Bundle?) {
+                if (rec !== r) return
                 val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
                 if (t.isNotBlank()) { tFalado.text = t; tFalado.setTextColor(Estilo.TEXTO) }
             }
