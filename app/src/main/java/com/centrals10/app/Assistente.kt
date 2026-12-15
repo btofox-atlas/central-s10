@@ -283,7 +283,8 @@ object Assistente {
             is Cmd.NaoEntendi -> naoEntendi(c, "Não entendi.")
             is Cmd.Portao -> {
                 if (Prefs.portaoWidget(c) == 0) { naoEntendi(c, "Primeiro ligue o painel de portões na tela inicial, no botão Portões."); return }
-                val acordar = Portoes.precisaAcordar()
+                // Acordando agora, ou acordou há menos de 9 s (na pergunta chegando perto): o aperto sai em alguns segundos.
+                val acordar = Portoes.precisaAcordar() || System.currentTimeMillis() - Portoes.acordadoEm < 9000L
                 tela(c, InicioActivity::class.java) { putExtra(InicioActivity.EXTRA_PORTAO, cmd.qual ?: "") }
                 val nome = "Portão" + when (cmd.qual) { "casa" -> " de casa"; "barracao" -> " do barracão"; else -> "" }
                 if (acordar) feito(c, "Conectando o PPA ON. $nome em alguns segundos", 4000)

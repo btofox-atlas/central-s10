@@ -13,7 +13,7 @@ class PortaoGpsTest {
 
     @Test fun saindoDeCasaNaoPergunta() {
         var arm: Boolean? = null
-        for (d in listOf(10.0, 100.0, 250.0, 400.0)) {
+        for (d in listOf(10.0, 40.0, 100.0, 180.0)) {
             val (p, a) = PortaoGps.decidir(arm, d, 30.0); assertFalse(p); arm = a
         }
         assertEquals(false, arm)
@@ -22,18 +22,28 @@ class PortaoGpsTest {
     @Test fun chegandoPerguntaUmaVez() {
         var arm: Boolean? = null
         var perguntas = 0
-        for (d in listOf(2000.0, 900.0, 500.0, 290.0, 150.0, 40.0, 10.0, 250.0, 280.0)) {
+        for (d in listOf(2000.0, 900.0, 300.0, 120.0, 45.0, 20.0, 10.0, 60.0, 120.0)) {
             val (p, a) = PortaoGps.decidir(arm, d, 25.0); if (p) perguntas++; arm = a
         }
         assertEquals(1, perguntas)
         // afastou de novo e voltou: pergunta outra vez
-        for (d in listOf(700.0, 200.0)) { val (p, a) = PortaoGps.decidir(arm, d, 25.0); if (p) perguntas++; arm = a }
+        for (d in listOf(300.0, 40.0)) { val (p, a) = PortaoGps.decidir(arm, d, 25.0); if (p) perguntas++; arm = a }
         assertEquals(2, perguntas)
     }
 
     @Test fun paradoNaoPergunta() {
-        assertFalse(PortaoGps.decidir(true, 100.0, 0.0).first)
-        assertTrue(PortaoGps.decidir(true, 100.0, 5.0).first)
+        assertFalse(PortaoGps.decidir(true, 30.0, 0.0).first)
+        assertTrue(PortaoGps.decidir(true, 30.0, 5.0).first)
+    }
+
+    @Test fun doBarracaoParaCasa() {
+        // casa a ~500 m do barracão: saindo do barracão já arma a casa e pergunta só a menos de 50 m dela
+        var arm: Boolean? = null
+        var perguntas = 0
+        for (d in listOf(500.0, 400.0, 200.0, 100.0, 70.0)) { val (p, a) = PortaoGps.decidir(arm, d, 30.0); if (p) perguntas++; arm = a }
+        assertEquals(0, perguntas)
+        val (p, _) = PortaoGps.decidir(arm, 48.0, 15.0)
+        assertTrue(p)
     }
 
     @Test fun distancia() {

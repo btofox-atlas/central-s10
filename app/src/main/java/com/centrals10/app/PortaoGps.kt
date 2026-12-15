@@ -18,9 +18,14 @@ import kotlin.math.hypot
  * andando, e só arma de novo quando se afastar.
  */
 object PortaoGps {
-    const val PERTO = 300.0
-    const val LONGE = 600.0
-    const val FOCO = 900.0
+    /** Pergunta a 50 m: dá para ver o portão (pedido do usuário 15/12/2026). */
+    const val PERTO = 50.0
+    /** Arma quando o carro esteve a mais que isso do lugar (casa e barracão ficam perto um do outro). */
+    const val LONGE = 200.0
+    /** Chegando (armado e mais perto que isso): fica só na carroceria para não perder a piscada do farol. */
+    const val FOCO = 250.0
+    /** Precisão mínima do GPS para perguntar (a 50 m, um erro de 50 m perguntaria na hora errada). */
+    const val PRECISAO_PERGUNTA = 25f
     /** Lugares guardados que têm portão no PPA ON (nome igual ao do Comandos.Portao). */
     val COM_PORTAO = listOf("casa", "barracao")
 
@@ -76,7 +81,7 @@ object PortaoGps {
             Diario.anotar("portão pelo GPS: " + if (motivo == "ok") "vigiando " + COM_PORTAO.filter { Prefs.lugar(c, it)?.lat != null } else motivo)
         }
         if (motivo != "ok") return
-        val ruim = l.hasAccuracy() && l.accuracy > 50f
+        val ruim = l.hasAccuracy() && l.accuracy > PRECISAO_PERGUNTA
         val kmh = Obd.valor("vel") ?: if (l.hasSpeed()) l.speed * 3.6 else 0.0
         for (nome in COM_PORTAO) {
             val d = Prefs.lugar(c, nome) ?: continue
@@ -94,11 +99,10 @@ object PortaoGps {
             val (perguntar, arm) = decidir(armado[nome], dist, kmh)
             armado[nome] = arm
             // Chegando (veio de longe): fica só na carroceria para não perder a piscada do farol alto.
-            if ((arm && dist < FOCO) || perguntar) {
-                Obd.carroceriaAte = System.currentTimeMillis() + 60_000L
-                if (Portoes.precisaAcordar()) Portoes.acordar(c, "chegando perto de $nome")
-            }
+            if ((arm && dist < FOCO) || perguntar) Obd.carroceriaAte = System.currentTimeMillis() + 60_000L
             if (perguntar) {
+                // O PPA ON só acorda agora (vai precisar dele se a resposta for sim): ~9 s, enquanto a pessoa responde.
+                if (Portoes.precisaAcordar()) Portoes.acordar(c, "perguntando do portão de $nome")
                 Diario.anotar("portão pelo GPS: perto de $nome (${dist.toInt()} m, ${kmh.toInt()} km/h), perguntando")
                 Assistente.perguntarPortao(c, nome)
                 return

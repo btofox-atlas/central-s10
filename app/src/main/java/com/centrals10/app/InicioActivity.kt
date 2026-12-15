@@ -144,7 +144,9 @@ class InicioActivity : Activity() {
         // PPA ON fechado ou parado há muito tempo: acorda ele antes (senão o portão pode estar "offline" para ele)
         val acordar = Portoes.precisaAcordar()
         if (acordar) { Portoes.acordar(this, "antes de apertar o portão"); Pilulas.info(this, "Conectando o PPA ON…") }
-        h.postDelayed({ apertarPortao(qual, 0) { painelPortoes.visibility = estava; painelPortoes.alpha = 1f } }, if (acordar) 9000L else 900L)
+        // Acordado há pouco (ex.: na pergunta chegando perto): espera completar os 9 s de carregamento.
+        val espera = if (acordar) 9000L else maxOf(900L, Portoes.acordadoEm + 9000L - System.currentTimeMillis())
+        h.postDelayed({ apertarPortao(qual, 0) { painelPortoes.visibility = estava; painelPortoes.alpha = 1f } }, espera)
     }
 
     /** Procura no widget do PPA ON o botão com o nome do portão (ou o primeiro com "portão") e aperta. */
@@ -934,7 +936,7 @@ class InicioActivity : Activity() {
     // ================= Apps =================
     private fun abrirApp(pkg: String): Unit? {
         val i = packageManager.getLaunchIntentForPackage(pkg) ?: return null
-        return try { startActivity(i) } catch (_: Exception) { null }
+        return try { Portoes.abrirCheio(this, i) } catch (_: Exception) { null }
     }
 
     private fun nomeDoApp(pkg: String) = try {
@@ -952,9 +954,8 @@ class InicioActivity : Activity() {
                 setPadding(px(6f), px(14f), px(6f), px(14f))
                 setOnClickListener {
                     try {
-                        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                            .setClassName(a.activityInfo.packageName, a.activityInfo.name)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        Portoes.abrirCheio(this@InicioActivity, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                            .setClassName(a.activityInfo.packageName, a.activityInfo.name))
                         gaveta.visibility = View.GONE
                     } catch (_: Exception) { aviso("Não abriu") }
                 }
@@ -1111,7 +1112,7 @@ class InicioActivity : Activity() {
     private fun abrirPpa() {
         val pkg = Portoes.pacotePpa(this)
         val i = pkg?.let { packageManager.getLaunchIntentForPackage(it) }
-        if (i != null) startActivity(i)
+        if (i != null) Portoes.abrirCheio(this, i)
         else android.widget.Toast.makeText(this, "PPA ON não está instalado neste aparelho", android.widget.Toast.LENGTH_LONG).show()
     }
 

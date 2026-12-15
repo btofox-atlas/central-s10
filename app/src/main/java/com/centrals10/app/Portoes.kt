@@ -20,7 +20,8 @@ object Portoes {
      * Abre o PPA ON para ele carregar e reconectar os portões (14/12/2026: depois de ligar a chave ele marcava o barracão
      * "offline" e o comando se perdia; com a tela dele aberta até carregar, ficou online e funcionou).
      * Numa janela flutuante quase toda FORA da tela (só uma tirinha na borda direita aparece), por [segundos];
-     * depois relança em tela cheia e traz a Central para a frente, para ele ficar escondido atrás.
+     * depois traz a Central para a frente. SÓ quando o portão vai ser usado (pedido ou pergunta chegando):
+     * na 1.3 acordava também ao ligar o carro e ao chegar perto, e isso bagunçava a tela (15/12/2026).
      */
     fun acordar(c: Context, motivo: String, segundos: Long = 15) {
         val app = c.applicationContext
@@ -43,13 +44,19 @@ object Portoes {
         h.postDelayed({ esconder(app, i, flutuante) }, if (flutuante) segundos * 1000 else 4000L)
     }
 
+    // Não relança o PPA ON em tela cheia aqui (na 1.3 isso fazia ele piscar na tela): só traz a Central de volta.
+    // A janelinha dele fica atrás; quando a pessoa abre o PPA ON pela Central, [abrirCheio] põe em tela cheia.
+    @Suppress("UNUSED_PARAMETER")
     private fun esconder(c: Context, i: Intent, flutuante: Boolean) {
-        if (flutuante) try {
-            val o = ActivityOptions.makeBasic()
-            TelaDividida.chamar(o, "setLaunchWindowingMode", 1)   // tela cheia: fica atrás da Central
-            c.startActivity(i, o.toBundle())
-        } catch (_: Exception) {}
-        h.postDelayed({ Diario.anotar("portão: PPA ON carregado, voltando para a Central"); Midia.voltarParaCentral?.invoke() }, 300L)
+        Diario.anotar("portão: PPA ON carregado, voltando para a Central")
+        Midia.voltarParaCentral?.invoke()
+    }
+
+    /** Abrir um app pela Central. O PPA ON vai sempre em tela cheia (pode ter ficado na janelinha escondida). */
+    fun abrirCheio(c: Context, i: Intent) {
+        val o = ActivityOptions.makeBasic()
+        if (i.component?.packageName == pacotePpa(c) || i.`package` == pacotePpa(c)) TelaDividida.chamar(o, "setLaunchWindowingMode", 1)
+        c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), o.toBundle())
     }
 
     @Suppress("DEPRECATION")
