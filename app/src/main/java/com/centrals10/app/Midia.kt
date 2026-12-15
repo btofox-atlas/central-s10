@@ -105,7 +105,7 @@ object Midia {
 
     private fun tentarRetomar(c: Context, n: Int) {
         if (!Prefs.continuarMusica(c)) return
-        val (pacote, tocava) = Prefs.musicaAoDesligar(c)
+        val (pacote, tocava) = musicaParaRetomar(c)
         if (!ligado) iniciar(c)
         if (n == 0) abriuApp = false
         Diario.anotar("retomar $n: guardado=$pacote tocava=$tocava sessão=${controle?.packageName} tocando=$tocando")
@@ -140,6 +140,16 @@ object Midia {
             else -> if (abriuApp && n == 4) { abriuApp = false; voltarParaCentral?.invoke() }
         }
     }
+
+    /**
+     * O que voltar a tocar ao ligar. S10: o que tocava ao desligar. TR4 (pedido do usuário 15/12/2026): SEMPRE o Spotify,
+     * mesmo que por último tenha tocado a música do celular pelo Bluetooth ou que estivesse pausado.
+     */
+    private fun musicaParaRetomar(c: Context): Pair<String?, Boolean> {
+        if (!Prefs.ehS10(c) && c.packageManager.getLaunchIntentForPackage(SPOTIFY) != null) return SPOTIFY to true
+        return Prefs.musicaAoDesligar(c)
+    }
+    private const val SPOTIFY = "com.spotify.music"
 
     private fun acordarServico(c: Context, pacote: String) {
         try {
