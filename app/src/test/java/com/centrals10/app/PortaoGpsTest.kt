@@ -100,4 +100,10 @@ class MotorPelaCarroceriaTest {
         assertEquals(88.2, 75 * 300.0 / 255, 0.1)
         assertEquals(null, ObdElm.mapMaximo(ObdElm.doMotor(ObdElm.mensagens("7E8 06 41 4F 14 00 00 00\r"))))
     }
+
+    @Test fun casaPerguntaA100Metros() {
+        assertTrue(PortaoGps.decidir(true, 90.0, 40.0, PortaoGps.perto("casa")).first)
+        assertFalse(PortaoGps.decidir(true, 90.0, 40.0, PortaoGps.perto("barracao")).first)
+        assertTrue(PortaoGps.decidir(true, 45.0, 20.0, PortaoGps.perto("barracao")).first)
+    }
 }

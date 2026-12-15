@@ -20,6 +20,9 @@ import kotlin.math.hypot
 object PortaoGps {
     /** Pergunta a 50 m: dá para ver o portão (pedido do usuário 15/12/2026). */
     const val PERTO = 50.0
+    /** Casa: chega mais rápido (asfalto), pergunta a 100 m (pedido do usuário 15/12/2026). Barracão fica nos 50 m (estrada ruim). */
+    const val PERTO_CASA = 100.0
+    fun perto(nome: String) = if (nome == "casa") PERTO_CASA else PERTO
     /** Arma quando o carro esteve a mais que isso do lugar (casa e barracão ficam perto um do outro). */
     const val LONGE = 200.0
     /** Chegando (armado e mais perto que isso): fica só na carroceria para não perder a piscada do farol. */
@@ -60,10 +63,10 @@ object PortaoGps {
      * Decide (puro, testável): devolve true quando deve perguntar. Atualiza o "armado" do lugar.
      * armadoAntes = null: ainda não se sabe (acabou de ligar) -> só arma se estiver longe.
      */
-    fun decidir(armadoAntes: Boolean?, distancia: Double, kmh: Double): Pair<Boolean, Boolean> {
+    fun decidir(armadoAntes: Boolean?, distancia: Double, kmh: Double, perto: Double = PERTO): Pair<Boolean, Boolean> {
         var arm = armadoAntes ?: false
         if (distancia > LONGE) arm = true
-        if (arm && distancia < PERTO && kmh >= 3) return true to false
+        if (arm && distancia < perto && kmh >= 3) return true to false
         return false to arm
     }
 
@@ -88,7 +91,7 @@ object PortaoGps {
             val la = d.lat ?: continue; val lo = d.lon ?: continue
             val dist = metros(l.latitude, l.longitude, la, lo)
             // Diário: entrou no raio de 900 m e no de 300 m (uma vez por chegada), com o porquê se não for perguntar.
-            val nivel = when { dist < PERTO -> 2; dist < FOCO -> 1; else -> 0 }
+            val nivel = when { dist < perto(nome) -> 2; dist < FOCO -> 1; else -> 0 }
             if (nivel == 0 && dist > LONGE) anotado.remove(nome)
             if (nivel > (anotado[nome] ?: 0)) {
                 anotado[nome] = nivel
@@ -96,7 +99,7 @@ object PortaoGps {
                     "armado=${armado[nome]}" + if (ruim) " (GPS impreciso, ignorando)" else "")
             }
             if (ruim) continue
-            val (perguntar, arm) = decidir(armado[nome], dist, kmh)
+            val (perguntar, arm) = decidir(armado[nome], dist, kmh, perto(nome))
             armado[nome] = arm
             // Chegando (veio de longe): fica só na carroceria para não perder a piscada do farol alto.
             if ((arm && dist < FOCO) || perguntar) Obd.carroceriaAte = System.currentTimeMillis() + 60_000L

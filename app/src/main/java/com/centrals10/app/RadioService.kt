@@ -226,6 +226,8 @@ class RadioService : Service() {
                         catch (e: Exception) { resposta.put("ok", false).put("erro", e.message ?: e.toString()) }
                     }
                     "sync" -> {
+                        // Diagnóstico do Bluetooth anotado no celular (pareamento com o rádio, motivo...).
+                        msg.optJSONArray("notas")?.let { n -> for (k in 0 until n.length()) Diario.anotar("celular: " + n.optString(k)) }
                         resposta.put("ok", true).put("midia", Midia.estado()).put("respostas", Mensagens.sync(msg))
                     }
                     else -> resposta.put("ok", false).put("erro", "tipo desconhecido")

@@ -50,6 +50,11 @@ class GpsCelularService : Service(), LocationListener {
         envio = Handler(fio.looper)
         socket = DatagramSocket()
         envio.post(acharRadio)
+        // Diagnóstico (15/12/2026): o pareamento com o rádio some dos dois lados. Anota aqui o que o celular vê
+        // e manda para o diário do rádio no próximo sync.
+        BtDiag.ouvir(this, { d -> (try { d.name } catch (_: SecurityException) { null })?.contains("Toparea", true) == true }) { t ->
+            synchronized(notas) { if (notas.length() < 50) notas.put(java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date()) + " " + t) }
+        }
         envio.postDelayed(sincronizar, 3000)
         try {
             val lm = getSystemService(LOCATION_SERVICE) as LocationManager
@@ -120,6 +125,7 @@ class GpsCelularService : Service(), LocationListener {
 
     private var navAntes = ""
     private val resultados = org.json.JSONArray()
+    private val notas = org.json.JSONArray()
 
     private val sincronizar = object : Runnable {
         override fun run() {
@@ -129,8 +135,11 @@ class GpsCelularService : Service(), LocationListener {
                     org.json.JSONArray(resultados.toString()).also { while (resultados.length() > 0) resultados.remove(0) }
                 }
                 pedido.put("resultados", enviados)
+                val notasEnv = synchronized(notas) { org.json.JSONArray(notas.toString()).also { while (notas.length() > 0) notas.remove(0) } }
+                if (notasEnv.length() > 0) pedido.put("notas", notasEnv)
                 val r = pedir(pedido)
                 if (r == null) synchronized(resultados) { for (i in 0 until enviados.length()) resultados.put(enviados.get(i)) }
+                if (r == null) synchronized(notas) { for (i in 0 until notasEnv.length()) if (notas.length() < 50) notas.put(notasEnv.get(i)) }
                 r?.optJSONObject("midia")?.let { mostrarMidia(it, r.optString("nav")) }
                 val resp = r?.optJSONArray("respostas")
                 if (resp != null) for (i in 0 until resp.length()) {

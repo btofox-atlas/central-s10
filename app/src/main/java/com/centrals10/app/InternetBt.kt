@@ -53,18 +53,8 @@ object InternetBt {
         iniciado = true
         app = c.applicationContext
         subiuEm = SystemClock.elapsedRealtime()
-        // Diário: quando o pareamento com o celular aparece ou some (para achar quem apaga).
-        try {
-            c.applicationContext.registerReceiver(object : android.content.BroadcastReceiver() {
-                override fun onReceive(x: Context, i: android.content.Intent) {
-                    val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
-                    val st = when (i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1)) {
-                        BluetoothDevice.BOND_BONDED -> "pareado"; BluetoothDevice.BOND_BONDING -> "pareando"; BluetoothDevice.BOND_NONE -> "DESPAREADO"; else -> "?"
-                    }
-                    Diario.anotar("bluetooth: ${d.name ?: d.address} $st")
-                }
-            }, android.content.IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
-        } catch (_: Exception) {}
+        // Diário: pareamento com o celular (com o motivo do Android), ligação física e internet BT. Só ouve.
+        BtDiag.ouvir(c, { it.address == Prefs.netBtAparelho(c) }) { Diario.anotar(it) }
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         // Pedir o Wi-Fi (e não só ouvir a rede padrão): assim o Android não derruba o Wi-Fi enquanto o Bluetooth está ligado,
         // e a Central fica sabendo a hora que o Wi-Fi volta a ter internet.

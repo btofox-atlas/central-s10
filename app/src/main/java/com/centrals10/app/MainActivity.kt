@@ -227,7 +227,7 @@ class MainActivity : Activity() {
                 Prefs.portaoWidget(this) == 0 -> "Falta ligar o painel de portões na tela inicial (botão Portões)."
                 lugares.isEmpty() -> "Nenhum lugar guardado. Parado em frente ao portão, aperte NAVI e diga \"aqui é minha casa\" ou \"aqui é o barracão\"."
                 else -> "Lugares guardados: " + lugares.joinToString(", ") { if (it == "barracao") "barracão" else it } +
-                    ". A ${PortaoGps.PERTO.toInt()} m pergunta uma vez; só abre se você disser \"sim\" ou tocar em Abrir."
+                    ". Pergunta uma vez (casa a ${PortaoGps.PERTO_CASA.toInt()} m, barracão a ${PortaoGps.PERTO.toInt()} m); só abre se você disser \"sim\" ou tocar em Abrir."
             })
         }
 
