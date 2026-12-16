@@ -24,6 +24,12 @@ import android.os.SystemClock
  */
 @SuppressLint("MissingPermission")
 object InternetBt {
+    /** O rádio tem internet de verdade agora (rede ativa validada pelo Android: Wi-Fi ou Bluetooth do celular)? */
+    fun temInternet(c: Context): Boolean = try {
+        val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    } catch (_: Exception) { true }   // na dúvida, não assusta
+
     private const val PAN = 5   // BluetoothProfile.PAN
     private const val ESPERA_SEM_WIFI = 15_000L
     private const val ESPERA_COM_WIFI = 20_000L

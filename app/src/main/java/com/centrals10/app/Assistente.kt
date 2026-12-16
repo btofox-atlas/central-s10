@@ -416,6 +416,8 @@ object Assistente {
     } catch (_: Exception) { null }
 
     private const val DICA_PORTAO = "Diga \"sim\" ou pisque o farol alto 2 vezes para abrir. \"Não\" ou silêncio: não abre."
+    /** O PPA ON manda o comando pela nuvem: sem internet no rádio o portão não recebe (chegada em casa 16/12 19:43). */
+    private const val SEM_INTERNET_PORTAO = "Sem internet no rádio: o portão pode não responder. Se não mexer, use o controle."
 
     private fun textoPergunta(q: String) = "Abrir o portão " + when (q) { "casa" -> "de casa"; "barracao" -> "do barracão"; else -> q } + "?"
 
@@ -435,11 +437,15 @@ object Assistente {
         montar(app)
         if (janela == null) return@post
         pergunta = qual
+        val semInternet = !InternetBt.temInternet(app)
+        if (semInternet) Diario.anotar("portão pelo GPS: perguntando SEM internet (avisado)")
         tFalado.text = textoPergunta(qual); tFalado.setTextColor(Estilo.TEXTO); tFalado.textSize = 26f; tFalado.typeface = Typeface.DEFAULT_BOLD
-        tDica.text = DICA_PORTAO
+        tDica.text = if (semInternet) "⚠ $SEM_INTERNET_PORTAO\n$DICA_PORTAO" else DICA_PORTAO
+        if (semInternet) tDica.setTextColor(Estilo.AMBAR)
         mic.visibility = View.GONE; botoes.visibility = View.GONE; botoesPergunta.visibility = View.VISIBLE
         bipe(true)
-        Voz.falar(app, textoPergunta(qual)) { if (pergunta == qual && janela != null && rec == null) ouvir(app) }
+        val fala = textoPergunta(qual) + if (semInternet) " Atenção: estou sem internet, pode não funcionar." else ""
+        Voz.falar(app, fala) { if (pergunta == qual && janela != null && rec == null) ouvir(app) }
         h.postDelayed({ if (pergunta == qual && janela != null) { Diario.anotar("portão pelo GPS: sem resposta"); fechar(app) } }, 30_000L)
     }
 
@@ -483,7 +489,10 @@ object Assistente {
         Diario.anotar("portão: aberto, esperando para fechar o ${nomePortao(qual)} (farol 2x)")
         hFechar.postDelayed({
             if (fecharQual != qual) return@postDelayed
-            Pilulas.mostrar(app, Pilulas.Aviso("Fechar o ${nomePortao(qual)}?", "Pisque o farol alto 2 vezes", Pilulas.Nivel.OK, icone = "casa",
+            val semInternet = !InternetBt.temInternet(app)
+            Pilulas.mostrar(app, Pilulas.Aviso("Fechar o ${nomePortao(qual)}?",
+                if (semInternet) "Sem internet: pode não fechar. Pisque o farol alto 2 vezes" else "Pisque o farol alto 2 vezes",
+                if (semInternet) Pilulas.Nivel.ATENCAO else Pilulas.Nivel.OK, icone = "casa",
                 fixo = true, grupo = GRUPO_FECHAR,
                 acoes = listOf(Pilulas.Acao("Não") { cancelarFechar(app, "tocou Não") }, Pilulas.Acao("Fechar", true) { fecharPortao(app) })))
             Voz.falar(app, "Quer fechar o portão? Pisque o farol duas vezes.")
@@ -509,10 +518,20 @@ object Assistente {
         Pilulas.tirarGrupo(app, GRUPO_FECHAR)
         Diario.anotar("portão: fechando o ${nomePortao(q)}")
         Pilulas.info(app, "Fechando o ${nomePortao(q)}")
+        avisarSemInternet(app)
         tela(app, InicioActivity::class.java) { putExtra(InicioActivity.EXTRA_PORTAO, q) }
     }
 
+    /** Apertou o portão sem internet: avisa na tela que talvez não tenha ido (o PPA ON precisa da nuvem). */
+    private fun avisarSemInternet(c: Context) {
+        if (InternetBt.temInternet(c)) return
+        Diario.anotar("portão: apertado SEM internet no rádio (pode não ter ido)")
+        Pilulas.mostrar(c, Pilulas.Aviso("Sem internet no rádio", "O portão pode não ter recebido. Se não mexer, use o controle.",
+            Pilulas.Nivel.ATENCAO, icone = "alerta", grupo = "portao_sem_internet", segundos = 20))
+    }
+
     private fun executarPortao(c: Context, qual: String) {
+        avisarSemInternet(c)
         if (janela == null) { tela(c, InicioActivity::class.java) { putExtra(InicioActivity.EXTRA_PORTAO, qual) }; return }
         executar(c, Cmd.Portao(qual))
     }
