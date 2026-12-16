@@ -38,6 +38,7 @@ object DiarioNuvem {
         app = c.applicationContext
         pendente = File(c.filesDir, "diario-envio.txt")
         h.postDelayed(ciclo, 60_000L)
+        LogSistema.iniciar(c)
     }
 
     /** Chamado pelo Diario a cada linha (já dentro do synchronized do Diario). */
@@ -68,11 +69,13 @@ object DiarioNuvem {
         val desde = Prefs.diarioUsosDesde(c).takeIf { it > 0 } ?: (System.currentTimeMillis() - 3_600_000L)
         val agora = System.currentTimeMillis()
         val usos = Investiga.usosDesde(c, desde, agora)
-        if (parte.isEmpty() && usos.isBlank()) return true
+        val parteLog = LogSistema.pedaco(MAX_ENVIO * 3 / 2)
+        if (parte.isEmpty() && usos.isBlank() && parteLog.isEmpty()) return true
         val corpo = buildString {
             append("===== ${fmt.format(Date(agora))} · Central ${BuildConfig.VERSION_NAME} · ${Prefs.nomeCarro(c)} =====\n")
             if (parte.isNotEmpty()) append("--- diário ---\n").append(parte)
             if (usos.isNotBlank()) append("--- uso dos apps ---\n").append(usos)
+            if (parteLog.isNotEmpty()) append("--- registro do sistema (logcat) ---\n").append(parteLog)
         }
         return try {
             val r = postar(url, corpo)
@@ -83,6 +86,7 @@ object DiarioNuvem {
                     f.writeText(if (atual.startsWith(parte)) atual.substring(parte.length) else atual)
                 }
                 Prefs.setDiarioUsosDesde(c, agora)
+                if (parteLog.isNotEmpty()) LogSistema.mandado(parteLog)
                 ultimoOk = agora; ultimoErro = null
                 true
             } else { ultimoErro = "resposta: ${r.take(120)}"; false }
