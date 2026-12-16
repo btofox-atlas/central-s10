@@ -124,9 +124,8 @@ class RadioService : Service() {
         override fun onReceive(c: Context, i: Intent) {
             Diario.anotar("sistema: ${i.action?.substringAfterLast('.')}")
             if (i.action?.endsWith("ACC_OFF") == true || i.action?.endsWith("DO_SHUTDOWN") == true) DiarioNuvem.enviarJa()
-            if (AcordarReceiver.ehDesligar(i.action)) AcordarReceiver.desligouEm = android.os.SystemClock.elapsedRealtime()
+            AcordarReceiver.marcar(c, i.action)
             if (i.action != Intent.ACTION_SCREEN_ON && !AcordarReceiver.ehLigar(i.action)) return
-            AcordarReceiver.ligouEm = android.os.SystemClock.elapsedRealtime()
             Midia.retomar(c)
             // O sistema do rádio abre a tela de fábrica ao acordar (e mostra "defina a inicialização padrão"),
             // mesmo com a Central escolhida como Início. Então a Central volta para a frente sozinha.
@@ -136,6 +135,7 @@ class RadioService : Service() {
 
     private fun voltarParaCentral(forcar: Boolean = false) {
         if (Prefs.modo(this) != Prefs.MODO_RADIO) return
+        if (AcordarReceiver.desligando(this)) { Diario.anotar("voltar para a Central: rádio desligando, não abre"); return }
         Diario.anotar("voltar para a Central: telas na frente=$telasNaFrente início=${InicioActivity.inicioPadrao(this).substringAfterLast('.')}")
         if (telasNaFrente > 0 && !forcar) return  // já tem uma tela da Central na frente
         abrirTela(Intent(this, InicioActivity::class.java))

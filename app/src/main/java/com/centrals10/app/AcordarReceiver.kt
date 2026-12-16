@@ -13,8 +13,7 @@ class AcordarReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         Diario.iniciar(c)
         Diario.anotar("sistema (fábrica): ${i.action?.substringAfterLast('.')}")
-        if (ehLigar(i.action)) ligouEm = android.os.SystemClock.elapsedRealtime()
-        if (ehDesligar(i.action)) desligouEm = android.os.SystemClock.elapsedRealtime()
+        marcar(c, i.action)
         if (Prefs.modo(c) == Prefs.MODO_RADIO && ehLigar(i.action)) RadioService.iniciar(c)
     }
 
@@ -30,6 +29,39 @@ class AcordarReceiver : BroadcastReceiver() {
             val agora = android.os.SystemClock.elapsedRealtime()
             return agora - maxOf(android.os.Process.getStartElapsedRealtime(), ligouEm) < 20_000L
         }
+        /**
+         * Guarda a hora de ligar/desligar a chave também em arquivo: ao desligar, o rádio fecha a Central e ela é
+         * recriada uns segundos depois (diário 15/12: "serviço criado" logo após ACC_OFF), já sem as horas na memória.
+         */
+        fun marcar(c: Context, a: String?) {
+            val agora = android.os.SystemClock.elapsedRealtime()
+            if (ehLigar(a) || a == Intent.ACTION_SCREEN_ON) {
+                if (ehLigar(a)) ligouEm = agora
+                c.getSharedPreferences("chave", 0).edit().putLong("ligou", agora).apply()
+            }
+            if (ehDesligar(a)) {
+                desligouEm = agora
+                if (a != Intent.ACTION_SCREEN_OFF) c.getSharedPreferences("chave", 0).edit().putLong("desligou", agora).apply()
+            }
+        }
+
+        /**
+         * O rádio está desligando (chave desligada há pouco, ou tela apagada): a Central não abre nem acorda nada.
+         * Antes ela tentava retomar o Spotify e trazer telas para a frente durante o desligamento (16/12/2026).
+         */
+        fun desligando(c: Context): Boolean {
+            val pm = c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            if (!pm.isInteractive) return true
+            val agora = android.os.SystemClock.elapsedRealtime()
+            val p = c.getSharedPreferences("chave", 0)
+            val off = p.getLong("desligou", 0L)
+            val on = maxOf(p.getLong("ligou", 0L), ligouEm)
+            // Depois do ACC_OFF a Central é recriada em 3-12 s e a tela apaga em ~13 s (diário 15/12). 20 s cobre isso
+            // sem atrapalhar quem desliga e liga a chave rápido (o aviso de ligar nem sempre chega ao app recriado).
+            // off > agora = o rádio reiniciou ("ligado há" zerou): valor velho, não vale.
+            return off in 1..agora && off > on && agora - off < 20_000L
+        }
+
         fun ehDesligar(a: String?) = a == Intent.ACTION_SCREEN_OFF || a == P + "ACC_OFF" || a == P + "DO_SLEEP" || a == P + "DO_SHUTDOWN"
         fun ehLigar(a: String?) = a == P + "DO_WAKEUP" || a == P + "DO_WAKEUP_DOFUN" || a == P + "ACC_ON"
     }

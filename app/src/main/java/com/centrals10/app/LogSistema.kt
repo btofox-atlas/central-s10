@@ -25,9 +25,9 @@ import java.util.Locale
 object LogSistema {
     private const val INTERVALO = 60_000L
     private const val BRUTO_MIN = 10
-    private const val MAX = 900_000L
-    private const val MAX_LINHAS_BRUTO = 6000
-    private const val MAX_LINHAS_FILTRO = 800
+    private const val MAX = 400_000L
+    private const val MAX_LINHAS_BRUTO = 1500
+    private const val MAX_LINHAS_FILTRO = 400
 
     /** Tela de fábrica / quem abre o quê / pedido de Início padrão / Bluetooth e PAN. */
     val FILTRO = Regex(
@@ -35,6 +35,9 @@ object LogSistema {
             "ResolverActivity|ChooserActivity|com\\.dofun\\.variety|" +
             "Bluetooth|bluetooth|bt_|bta_|btm_|btif|smp|SMP|[Bb]ond|[Pp]airing|[Ll]ink ?[Kk]ey|\\bPAN\\b|[Pp]an[A-Z_ ]|bnep|BNEP|Toparea|GENKO|hcn"
     )
+
+    /** Ruído que bate no filtro e não ajuda (1.14: medido 16/12, ~60% das linhas filtradas). */
+    val RUIDO = Regex(" (BroadcastQueue|Telecom|PhoneStatusBarPolicy|ContextImpl|NearbyDiscovery|BluetoothPhonePolicy)\\s*: ")
 
     private var app: Context? = null
     private var pendente: File? = null
@@ -113,7 +116,7 @@ object LogSistema {
         if (novas.isEmpty()) return
 
         val limite = if (bruto) MAX_LINHAS_BRUTO else MAX_LINHAS_FILTRO
-        val escolhidas = (if (bruto) novas else novas.filter { FILTRO.containsMatchIn(it) })
+        val escolhidas = (if (bruto) novas else novas.filter { FILTRO.containsMatchIn(it) && !RUIDO.containsMatchIn(it) })
         val cortadas = escolhidas.size - limite
         val texto = buildString {
             append("## ${fmtHora.format(Date(agora))} ${if (bruto) "INTEIRO" else "filtrado"} ${escolhidas.size}/${novas.size} linhas")
@@ -148,7 +151,7 @@ object LogSistema {
     /** Para o DiarioNuvem: pedaço a mandar. */
     fun pedaco(max: Int): String = synchronized(this) {
         val f = pendente ?: return ""
-        if (!f.isFile) "" else f.readText().take(max)
+        if (!f.isFile) "" else Envio.pedaco(f.readText(), max)
     }
 
     /** Depois de mandado: tira só o pedaço que foi. */
@@ -156,7 +159,7 @@ object LogSistema {
         val f = pendente ?: return
         try {
             val atual = if (f.isFile) f.readText() else ""
-            f.writeText(if (atual.startsWith(parte)) atual.substring(parte.length) else atual)
+            f.writeText(Envio.semOMandado(atual, parte))
         } catch (_: Exception) {}
     }
 

@@ -23,6 +23,7 @@ object DiarioNuvem {
     private const val INTERVALO = 5 * 60_000L
     private const val MAX = 800_000L
     private const val MAX_ENVIO = 200_000
+    private const val MAX_ENVIO_LOG = 120_000
 
     private var app: Context? = null
     private var pendente: File? = null
@@ -65,11 +66,11 @@ object DiarioNuvem {
         val url = Prefs.diarioUrl(c) ?: return false
         val f = pendente ?: return false
         val texto = synchronized(Diario) { if (f.isFile) f.readText() else "" }
-        val parte = texto.take(MAX_ENVIO)
+        val parte = Envio.pedaco(texto, MAX_ENVIO)
         val desde = Prefs.diarioUsosDesde(c).takeIf { it > 0 } ?: (System.currentTimeMillis() - 3_600_000L)
         val agora = System.currentTimeMillis()
         val usos = Investiga.usosDesde(c, desde, agora)
-        val parteLog = LogSistema.pedaco(MAX_ENVIO * 3 / 2)
+        val parteLog = LogSistema.pedaco(MAX_ENVIO_LOG)
         if (parte.isEmpty() && usos.isBlank() && parteLog.isEmpty()) return true
         val corpo = buildString {
             append("===== ${fmt.format(Date(agora))} · Central ${BuildConfig.VERSION_NAME} · ${Prefs.nomeCarro(c)} =====\n")
@@ -83,7 +84,7 @@ object DiarioNuvem {
                 synchronized(Diario) {
                     // Tira só o que foi mandado (linhas novas que chegaram durante o envio ficam).
                     val atual = if (f.isFile) f.readText() else ""
-                    f.writeText(if (atual.startsWith(parte)) atual.substring(parte.length) else atual)
+                    f.writeText(Envio.semOMandado(atual, parte))
                 }
                 Prefs.setDiarioUsosDesde(c, agora)
                 if (parteLog.isNotEmpty()) LogSistema.mandado(parteLog)

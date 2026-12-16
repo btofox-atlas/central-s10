@@ -90,6 +90,7 @@ object Midia {
     /** Rádio ligou (ou acordou): se a música tocava quando desligou, manda continuar. */
     fun retomar(c: Context) {
         app = c.applicationContext
+        if (AcordarReceiver.desligando(c)) { Diario.anotar("retomar: rádio desligando, não mexe na música"); return }
         h.removeCallbacks(guardarParado)
         val agora = SystemClock.elapsedRealtime()
         retomandoAte = agora + 120_000L   // 2 min sem guardar "parado"
@@ -97,9 +98,11 @@ object Midia {
         // mais 5 tentativas e elas rodavam em dobro/triplo (diário 14/12 17:38: três "retomar 0" no mesmo segundo).
         // Uma série por vez: enquanto a anterior não acabou, o pedido novo é ignorado.
         if (agora < serieAte) { Diario.anotar("retomar: já em andamento, pedido repetido ignorado"); return }
-        serieAte = agora + 45_000L
+        serieAte = agora + 50_000L
         val serie = ++serieAtual
-        for ((n, espera) in listOf(6_000L, 14_000L, 22_000L, 30_000L, 40_000L).withIndex())
+        // 16/12/2026: começa só depois de o rádio terminar de ligar (animação de fábrica, Bluetooth, Wi-Fi) e abre o
+        // app da música no máximo UMA vez. A tentativa "tecla tocar + conectar no serviço" saiu: o Spotify sempre recusava.
+        for ((n, espera) in listOf(12_000L, 20_000L, 30_000L, 40_000L).withIndex())
             h.postDelayed({ if (serie == serieAtual) tentarRetomar(c.applicationContext, n) }, espera)
     }
     private var serieAte = 0L
@@ -111,6 +114,7 @@ object Midia {
 
     private fun tentarRetomar(c: Context, n: Int) {
         if (!Prefs.continuarMusica(c)) return
+        if (AcordarReceiver.desligando(c)) { Diario.anotar("retomar $n: rádio desligando, parou"); abriuApp = false; return }
         val (pacote, tocava) = musicaParaRetomar(c)
         if (!ligado) iniciar(c)
         if (n == 0) abriuApp = false
@@ -127,23 +131,13 @@ object Midia {
         }
         when (n) {
             0 -> {
-                // O rádio fecha os apps ao desligar: tenta acordar o app da música sem abrir a tela dele.
-                Diario.anotar("retomar: tecla tocar + conectar no serviço de $pacote")
-                val t = SystemClock.uptimeMillis()
-                for (acao in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) try {
-                    c.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_MEDIA_BUTTON).setPackage(pacote)
-                        .putExtra(android.content.Intent.EXTRA_KEY_EVENT, KeyEvent(t, t, acao, KeyEvent.KEYCODE_MEDIA_PLAY, 0)))
-                } catch (_: Exception) {}
-                acordarServico(c, pacote)
-            }
-            1 -> {
-                // Não acordou: abre o app da música; quando a sessão aparecer, manda tocar e volta para a Central.
+                // O rádio fecha os apps ao desligar: abre o app da música (uma vez); quando a sessão aparecer, manda tocar e volta para a Central.
                 val i = c.packageManager.getLaunchIntentForPackage(pacote) ?: return
                 Diario.anotar("retomar: abrindo $pacote")
                 abriuApp = true
                 try { c.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { Diario.anotar("retomar: não abriu (${e.message})") }
             }
-            else -> if (abriuApp && n == 4) { abriuApp = false; voltarParaCentral?.invoke() }
+            else -> if (abriuApp && n == 3) { abriuApp = false; voltarParaCentral?.invoke() }
         }
     }
 
@@ -156,20 +150,6 @@ object Midia {
         return Prefs.musicaAoDesligar(c)
     }
     private const val SPOTIFY = "com.spotify.music"
-
-    private fun acordarServico(c: Context, pacote: String) {
-        try {
-            val srv = c.packageManager.queryIntentServices(android.content.Intent("android.media.browse.MediaBrowserService").setPackage(pacote), 0)
-                .firstOrNull()?.serviceInfo ?: return
-            var mb: android.media.browse.MediaBrowser? = null
-            mb = android.media.browse.MediaBrowser(c, ComponentName(srv.packageName, srv.name), object : android.media.browse.MediaBrowser.ConnectionCallback() {
-                override fun onConnected() { Diario.anotar("retomar: serviço conectou"); try { MediaController(c, mb!!.sessionToken).transportControls.play() } catch (_: Exception) {} }
-                override fun onConnectionFailed() { Diario.anotar("retomar: serviço recusou") }
-            }, null)
-            mb.connect()
-            h.postDelayed({ try { mb.disconnect() } catch (_: Exception) {} }, 15_000L)
-        } catch (e: Exception) { Diario.anotar("retomar: serviço erro ${e.message}") }
-    }
 
     val tocando get() = controle?.playbackState?.state == PlaybackState.STATE_PLAYING
     val titulo get() = controle?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)

@@ -34,6 +34,8 @@ object PortaoGps {
 
     private var app: Context? = null
     private val armado = HashMap<String, Boolean>()
+    /** Lugares onde o PPA ON já foi acordado nesta chegada (uma vez só; volta a valer quando se afastar). */
+    private val acordouChegada = HashSet<String>()
     /** Para o diário: o que já foi anotado nesta chegada (perto / no raio), e o motivo de estar desligado. */
     private val anotado = HashMap<String, Int>()
     private var motivoAnotado: String? = null
@@ -92,7 +94,7 @@ object PortaoGps {
             val dist = metros(l.latitude, l.longitude, la, lo)
             // Diário: entrou no raio de 900 m e no de 300 m (uma vez por chegada), com o porquê se não for perguntar.
             val nivel = when { dist < perto(nome) -> 2; dist < FOCO -> 1; else -> 0 }
-            if (nivel == 0 && dist > LONGE) anotado.remove(nome)
+            if (nivel == 0 && dist > LONGE) { anotado.remove(nome); acordouChegada.remove(nome) }
             if (nivel > (anotado[nome] ?: 0)) {
                 anotado[nome] = nivel
                 Diario.anotar("portão pelo GPS: $nome a ${dist.toInt()} m, ${kmh.toInt()} km/h, precisão ${if (l.hasAccuracy()) l.accuracy.toInt() else -1} m, " +
@@ -103,8 +105,12 @@ object PortaoGps {
             armado[nome] = arm
             // Chegando (veio de longe): fica só na carroceria para não perder a piscada do farol alto.
             if ((arm && dist < FOCO) || perguntar) Obd.carroceriaAte = System.currentTimeMillis() + 60_000L
+            // Pedido do usuário (16/12/2026): acorda o PPA ON UMA vez, um pouco antes (a 250 m, vindo de longe e andando),
+            // para ele estar pronto quando a pergunta vier. Nada de acordar em outras horas.
+            if (arm && dist < FOCO && kmh >= 3 && acordouChegada.add(nome) && Portoes.precisaAcordar())
+                Portoes.acordar(c, "chegando perto de $nome (${dist.toInt()} m)")
             if (perguntar) {
-                // O PPA ON só acorda agora (vai precisar dele se a resposta for sim): ~9 s, enquanto a pessoa responde.
+                // Normalmente já acordou a 250 m; só acorda de novo se faz mais de 3 min.
                 if (Portoes.precisaAcordar()) Portoes.acordar(c, "perguntando do portão de $nome")
                 Diario.anotar("portão pelo GPS: perto de $nome (${dist.toInt()} m, ${kmh.toInt()} km/h), perguntando")
                 Assistente.perguntarPortao(c, nome)

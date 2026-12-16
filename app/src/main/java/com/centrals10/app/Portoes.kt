@@ -25,6 +25,7 @@ object Portoes {
      */
     fun acordar(c: Context, motivo: String, segundos: Long = 15) {
         val app = c.applicationContext
+        if (AcordarReceiver.desligando(app)) { Diario.anotar("portão: rádio desligando, não acorda o PPA ON"); return }
         val pkg = pacotePpa(app) ?: return
         val i = app.packageManager.getLaunchIntentForPackage(pkg)
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION) ?: return
