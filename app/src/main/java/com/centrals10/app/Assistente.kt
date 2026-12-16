@@ -111,8 +111,10 @@ object Assistente {
     fun piscouFarol(c: Context) = h.post {
         val app = c.applicationContext
         if (!Prefs.ehS10(app)) return@post
-        Diario.anotar("farol alto: piscada dupla" + if (pergunta != null) " (sim ao portão)" else "")
+        val fechar = pergunta == null && fecharEsperando()
+        Diario.anotar("farol alto: piscada dupla" + when { pergunta != null -> " (sim ao portão)"; fechar -> " (fechar o portão)"; else -> "" })
         if (pergunta != null) { responderPergunta(app, "sim"); return@post }
+        if (fechar) { fecharPortao(app); return@post }
         if (janela != null || !Prefs.farolAssistente(app)) return@post
         bipe(true)
         abrir(app, true)
@@ -426,7 +428,7 @@ object Assistente {
         if (janela != null) return@post   // assistente já aberto: não atrapalha
         if (!Ditado.temMicrofone(app) || !SpeechRecognizer.isRecognitionAvailable(app)) {
             Pilulas.mostrar(app, Pilulas.Aviso(textoPergunta(qual), "", Pilulas.Nivel.OK, icone = "casa", segundos = 25,
-                acoes = listOf(Pilulas.Acao("Abrir", true) { executarPortao(app, qual) })))
+                acoes = listOf(Pilulas.Acao("Abrir", true) { executarPortao(app, qual); esperarFechar(app, qual) })))
             return@post
         }
         Ditado.fechar(app)
@@ -448,10 +450,66 @@ object Assistente {
         botoesPergunta.visibility = View.GONE
         Diario.anotar("portão pelo GPS: resposta \"${frase ?: ""}\"")
         when {
-            Comandos.ehSim(frase) -> { disse = if (frase == "sim") "" else frase ?: ""; executarPortao(c, q) }
+            Comandos.ehSim(frase) -> { disse = if (frase == "sim") "" else frase ?: ""; executarPortao(c, q); esperarFechar(c, q) }
             frase.isNullOrBlank() -> fechar(c)
             else -> feito(c, "Tudo bem, não abri", 1500)
         }
+    }
+
+    // ---------- depois de abrir: "Fechar o portão?" (pedido do usuário 16/12/2026) ----------
+    // Chegando em casa ele abre piscando o farol 2x; para fechar usava o controle. Agora, depois de abrir pela pergunta
+    // do GPS, fica uma pílula "Fechar o portão?" esperando: piscar o farol 2x (ou tocar em Fechar) aperta a cena de novo.
+    // Vale por 10 min ou até se afastar do lugar. Handler próprio: o fechar() da janela limpa o handler do assistente.
+    private val hFechar = android.os.Handler(android.os.Looper.getMainLooper())
+    @Volatile private var fecharQual: String? = null
+    @Volatile private var abertoEm = 0L
+    private const val FECHAR_VALE_MS = 10 * 60_000L
+    /** Piscada logo depois de abrir é a mesma do "sim" (ou repetida): não fecha nos primeiros segundos. */
+    private const val FECHAR_ESPERA_MS = 8_000L
+    private const val GRUPO_FECHAR = "fechar_portao"
+
+    private fun nomePortao(q: String) = "portão " + when (q) { "casa" -> "de casa"; "barracao" -> "do barracão"; else -> q }
+
+    fun fecharEsperando(): Boolean {
+        val q = fecharQual ?: return false
+        val t = System.currentTimeMillis() - abertoEm
+        return q.isNotEmpty() && t in FECHAR_ESPERA_MS..FECHAR_VALE_MS
+    }
+
+    private fun esperarFechar(c: Context, qual: String) {
+        val app = c.applicationContext
+        hFechar.removeCallbacksAndMessages(null)
+        fecharQual = qual; abertoEm = System.currentTimeMillis()
+        Diario.anotar("portão: aberto, esperando para fechar o ${nomePortao(qual)} (farol 2x)")
+        hFechar.postDelayed({
+            if (fecharQual != qual) return@postDelayed
+            Pilulas.mostrar(app, Pilulas.Aviso("Fechar o ${nomePortao(qual)}?", "Pisque o farol alto 2 vezes", Pilulas.Nivel.OK, icone = "casa",
+                fixo = true, grupo = GRUPO_FECHAR,
+                acoes = listOf(Pilulas.Acao("Não") { cancelarFechar(app, "tocou Não") }, Pilulas.Acao("Fechar", true) { fecharPortao(app) })))
+            Voz.falar(app, "Quer fechar o portão? Pisque o farol duas vezes.")
+        }, FECHAR_ESPERA_MS)
+        hFechar.postDelayed({ if (fecharQual == qual) cancelarFechar(app, "passou 10 min") }, FECHAR_VALE_MS)
+    }
+
+    /** Saiu de perto (PortaoGps) ou respondeu "não": para de perguntar. */
+    fun cancelarFechar(c: Context, motivo: String, qual: String? = null) {
+        val q = fecharQual ?: return
+        if (qual != null && qual != q) return
+        fecharQual = null
+        hFechar.removeCallbacksAndMessages(null)
+        Pilulas.tirarGrupo(c, GRUPO_FECHAR)
+        Diario.anotar("portão: não vai fechar o ${nomePortao(q)} ($motivo)")
+    }
+
+    private fun fecharPortao(c: Context) {
+        val app = c.applicationContext
+        val q = fecharQual ?: return
+        fecharQual = null
+        hFechar.removeCallbacksAndMessages(null)
+        Pilulas.tirarGrupo(app, GRUPO_FECHAR)
+        Diario.anotar("portão: fechando o ${nomePortao(q)}")
+        Pilulas.info(app, "Fechando o ${nomePortao(q)}")
+        tela(app, InicioActivity::class.java) { putExtra(InicioActivity.EXTRA_PORTAO, q) }
     }
 
     private fun executarPortao(c: Context, qual: String) {

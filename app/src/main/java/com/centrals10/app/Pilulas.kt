@@ -112,6 +112,9 @@ object Pilulas {
         if (j.childCount == 0) fecharTudo(c)
     }
 
+    /** Tira a pílula de um grupo (ex.: a pergunta de fechar o portão já respondida). */
+    fun tirarGrupo(c: Context, grupo: String) = h.post { grupos[grupo]?.let { p -> if (p.isAttachedToWindow) tirar(c.applicationContext, p) } }
+
     /** Aviso curtinho (ex.: "Leitura desligada"). */
     fun info(c: Context, t: String) = mostrar(c, Aviso(t, "", Nivel.OK, icone = "info", segundos = 3, grupo = "info"))
 

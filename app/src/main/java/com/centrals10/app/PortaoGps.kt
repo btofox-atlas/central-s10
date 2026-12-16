@@ -94,7 +94,7 @@ object PortaoGps {
             val dist = metros(l.latitude, l.longitude, la, lo)
             // Diário: entrou no raio de 900 m e no de 300 m (uma vez por chegada), com o porquê se não for perguntar.
             val nivel = when { dist < perto(nome) -> 2; dist < FOCO -> 1; else -> 0 }
-            if (nivel == 0 && dist > LONGE) { anotado.remove(nome); acordouChegada.remove(nome) }
+            if (nivel == 0 && dist > LONGE) { anotado.remove(nome); acordouChegada.remove(nome); Assistente.cancelarFechar(c, "saiu de perto", nome) }
             if (nivel > (anotado[nome] ?: 0)) {
                 anotado[nome] = nivel
                 Diario.anotar("portão pelo GPS: $nome a ${dist.toInt()} m, ${kmh.toInt()} km/h, precisão ${if (l.hasAccuracy()) l.accuracy.toInt() else -1} m, " +
