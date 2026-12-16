@@ -111,17 +111,17 @@ object Atualizador {
         try {
             val apk = File(c.cacheDir, "atualizacao.apk")
             val parcial = File(c.cacheDir, "atualizacao.apk.parcial")
-            val con = URL(v.urlApk).openConnection() as HttpURLConnection
-            try {
-                con.connectTimeout = 15000; con.readTimeout = 30000
-                con.setRequestProperty("User-Agent", "CentralS10")
-                if (con.responseCode != 200) throw java.io.IOException("download: HTTP ${con.responseCode}")
-                val esperado = con.contentLengthLong
-                con.inputStream.use { ent -> parcial.outputStream().use { ent.copyTo(it) } }
-                // Só instala se chegou inteiro (a internet do Starlink/Bluetooth cai no meio).
-                if (esperado > 0 && parcial.length() != esperado)
-                    throw java.io.IOException("download incompleto: ${parcial.length()} de $esperado bytes")
-            } finally { con.disconnect() }
+            // 16/12/2026: com o Wi-Fi do rádio quase parado o download ficou preso por minutos (chegava um pouco de cada vez,
+            // então o tempo de leitura nunca estourava) e prendia o botão. Agora: no máximo 2 min por tentativa, 2 tentativas.
+            var tentativa = 1
+            while (true) {
+                try { baixar(v.urlApk, parcial); break } catch (e: Exception) {
+                    Diario.anotar("atualização: tentativa $tentativa falhou ($e) · ${InternetBt.sinalWifi(c)}")
+                    if (tentativa >= 2) throw e
+                    tentativa++
+                    Thread.sleep(10_000L)
+                }
+            }
             apk.delete()
             if (!parcial.renameTo(apk)) throw java.io.IOException("não consegui preparar o arquivo da atualização")
             Diario.anotar("atualização: baixada ${v.nome} (${apk.length()} bytes), instalando")
@@ -132,6 +132,33 @@ object Atualizador {
         } finally {
             baixando.set(false)
         }
+    }
+
+    private const val LIMITE_DOWNLOAD_MS = 120_000L
+
+    private fun baixar(url: String, parcial: File) {
+        val inicio = System.currentTimeMillis()
+        val con = URL(url).openConnection() as HttpURLConnection
+        // Vigia: passou do limite, corta a conexão (a leitura parada recebe erro na hora).
+        val estourou = java.util.concurrent.atomic.AtomicBoolean(false)
+        val vigia = Thread { try { Thread.sleep(LIMITE_DOWNLOAD_MS); estourou.set(true); con.disconnect() } catch (_: InterruptedException) {} }
+        vigia.isDaemon = true; vigia.start()
+        try {
+            con.connectTimeout = 15000; con.readTimeout = 30000
+            con.setRequestProperty("User-Agent", "CentralS10")
+            if (con.responseCode != 200) throw java.io.IOException("download: HTTP ${con.responseCode}")
+            val esperado = con.contentLengthLong
+            try {
+                con.inputStream.use { ent -> parcial.outputStream().use { ent.copyTo(it) } }
+            } catch (e: Exception) {
+                if (estourou.get()) throw java.io.IOException("download passou de ${LIMITE_DOWNLOAD_MS / 1000} s (${parcial.length()} de $esperado bytes)")
+                throw e
+            }
+            // Só instala se chegou inteiro (a internet do Starlink/Bluetooth cai no meio).
+            if (esperado > 0 && parcial.length() != esperado)
+                throw java.io.IOException("download incompleto: ${parcial.length()} de $esperado bytes")
+            Diario.anotar("atualização: download em ${(System.currentTimeMillis() - inicio) / 1000} s")
+        } finally { vigia.interrupt(); con.disconnect() }
     }
 
     const val PKG_ASSISTENTE = "com.centrals10.assistente"

@@ -101,6 +101,8 @@ object ServidorPc {
                             if (q["enviar"] != null || q["url"] != null) DiarioNuvem.enviarJa()
                             texto(200, DiarioNuvem.texto(app))
                         }
+                        "/atualizar" -> { Diario.anotar("atualização: procurada pelo PC"); Atualizador.verificarEmSegundoPlano(app); texto(200, "procurando atualização (veja /diario)") }
+                        "/wifi" -> texto(200, InternetBt.sinalWifi(app))
                         "/usos" -> texto(200, Investiga.usos(app, (q["h"] ?: "3").toIntOrNull() ?: 3))
                         "/pacotes" -> texto(200, Investiga.pacotes(app))
                         "/apk" -> {

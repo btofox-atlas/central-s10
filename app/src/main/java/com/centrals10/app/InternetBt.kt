@@ -48,6 +48,21 @@ object InternetBt {
     private var testeAte = 0L
     @Volatile var estado = "parado"; private set
 
+    /**
+     * Força do sinal do Wi-Fi para o diário (16/12/2026: o Wi-Fi do rádio ficava "com internet" mas quase parado,
+     * e o download da atualização emperrava). -50 dBm ótimo, -67 bom, -75 fraco, -80 ou menos ruim.
+     */
+    @Suppress("DEPRECATION")
+    fun sinalWifi(c: Context): String = try {
+        val w = (c.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).connectionInfo
+        if (w == null || w.networkId == -1) "Wi-Fi desconectado"
+        else {
+            val r = w.rssi
+            val nota = when { r >= -60 -> "ótimo"; r >= -67 -> "bom"; r >= -75 -> "fraco"; else -> "RUIM" }
+            "sinal $r dBm ($nota), ${w.linkSpeed} Mbps, ${if (w.frequency > 4000) "5 GHz" else "2,4 GHz"}"
+        }
+    } catch (e: Exception) { "sinal ? (${e.javaClass.simpleName})" }
+
     fun iniciar(c: Context) {
         if (iniciado) return
         iniciado = true
@@ -87,7 +102,7 @@ object InternetBt {
                         else -> "outra"
                     }
                     val t = "$tipo, " + if (nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) "com internet" else "sem internet confirmada"
-                    if (t != ultimo) { ultimo = t; Diario.anotar("rede: $t") }
+                    if (t != ultimo) { ultimo = t; Diario.anotar("rede: $t" + if (tipo == "Wi-Fi") " · " + sinalWifi(c) else "") }
                 }
                 override fun onLost(n: Network) { ultimo = null; Diario.anotar("rede: nenhuma") }
             })
