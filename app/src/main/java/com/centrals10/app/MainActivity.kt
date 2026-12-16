@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (irParaInicioSeORadioAbriu(intent, savedInstanceState != null)) return
+        Estilo.aplicarCorSistema(this)
         raiz = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(40))
@@ -47,7 +48,7 @@ class MainActivity : Activity() {
             addView(nav, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         setContentView(Barras.afastar(tudo))
-        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+        pedirNotificacoes()
         tratarIntent(intent)
     }
 
@@ -143,10 +144,29 @@ class MainActivity : Activity() {
     /** Seção aberta nos ajustes do rádio (null = lista de seções). */
     private var paginaRadio: String? = null
 
+    /** Android 13+: explica antes de pedir a permissão de notificações, e só se ela ainda faltar. */
+    private fun pedirNotificacoes() {
+        val perm = "android.permission.POST_NOTIFICATIONS"
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) return
+        if (pediuNotificacoes) return
+        pediuNotificacoes = true
+        AlertDialog.Builder(this)
+            .setTitle("Permitir notificações?")
+            .setMessage(if (Prefs.modo(this) == Prefs.MODO_RADIO) "Para mostrar os avisos do carro e o aviso fixo da Central (que abre os ajustes)."
+                else "Para mostrar o controle de música e o aviso de \"GPS para o rádio\" enquanto está no carro.")
+            .setPositiveButton("Continuar") { _, _ -> requestPermissions(arrayOf(perm), 1) }
+            .setNegativeButton("Agora não", null)
+            .show()
+    }
+
     private fun abrirPagina(p: String?) {
         paginaRadio = p; montar()
         (raiz.parent as? ScrollView)?.scrollTo(0, 0)
+        Barras.tirarVoltar(this, registroVoltar)
+        registroVoltar = if (p != null) Barras.aoVoltar(this) { abrirPagina(null) } else null
     }
+    private var registroVoltar: Any? = null
+    private var pediuNotificacoes = false
 
     @Deprecated("")
     override fun onBackPressed() {
@@ -725,13 +745,18 @@ class MainActivity : Activity() {
             hint = "IP do rádio (só se não achar sozinho)"; setText(ipSalvo ?: "")
             setTextColor(Estilo.TEXTO); setHintTextColor(Estilo.TEXTO2); textSize = Estilo.T_CORPO
             background = Estilo.fundoCartao(this@MainActivity, Estilo.CAMPO, 10f, Estilo.CAMPO)
-            setPadding(E(14f), E(10f), E(14f), E(10f)); inputType = InputType.TYPE_CLASS_PHONE
+            setPadding(E(14f), E(10f), E(14f), E(10f)); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789.")
         }
         val avancado = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(0, E(4f), 0, E(8f))
             addView(campoIp, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = E(8f) })
             addView(Estilo.botao(this@MainActivity, "Salvar IP") {
-                Prefs.setIpRadio(this@MainActivity, campoIp.text.toString().trim().ifBlank { null }); montar() })
+                val t = campoIp.text.toString().trim()
+                // Confere antes de salvar; o que foi digitado fica no campo para corrigir.
+                if (t.isNotEmpty() && !android.util.Patterns.IP_ADDRESS.matcher(t).matches()) {
+                    campoIp.error = "IP inválido. Exemplo: 192.168.1.168"; return@botao }
+                Prefs.setIpRadio(this@MainActivity, t.ifBlank { null }); montar() })
         }
         grupo("RÁDIO",
             Estilo.linha(this, "Testar conexão com o rádio", null, "›") {
@@ -761,6 +786,8 @@ class MainActivity : Activity() {
                 stApp,
                 Estilo.chave(this, "Receber versões de teste", "Versões novas antes de serem liberadas para todos", Prefs.canalTeste(this)) {
                     Prefs.setCanalTeste(this, it) },
+                if (Build.VERSION.SDK_INT >= 31) Estilo.chave(this, "Cor do sistema", "Usar a cor de destaque do celular (Material You) no lugar do azul",
+                    Prefs.corSistema(this)) { Prefs.setCorSistema(this, it); Estilo.aplicarCorSistema(this); montar() } else null,
                 Estilo.linha(this, "Trocar modo (celular/rádio)", null, "›") { Prefs.setModo(this, null); aba = "inicio"; montar() },
             ).toTypedArray()
         )

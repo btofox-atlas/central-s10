@@ -55,15 +55,15 @@ object Vigia {
         if (!ligado) ligadoDesde = 0L else if (ligadoDesde == 0L) ligadoDesde = agora
         val firme = ligado && agora - ligadoDesde > 20_000    // 20 s depois da partida, o alternador já carrega
         if (firme && v < 12.4)
-            anotar(c, "tensao_baixa", "Tensão baixa com o motor ligado: %.1f V (alternador não está carregando?)".format(v), true)
+            anotar(c, "tensao_baixa", Estilo.f("Tensão baixa com o motor ligado: %.1f V (alternador não está carregando?)", v), true)
         if (v > 15.3)
-            anotar(c, "tensao_alta", "Tensão alta: %.1f V (regulador do alternador?)".format(v), true)
+            anotar(c, "tensao_alta", Estilo.f("Tensão alta: %.1f V (regulador do alternador?)", v), true)
         // Queda brusca: só avisa se a leitura seguinte mostrar o motor ainda ligado
         // (desligar o motor derruba a tensão de ~14,4 para ~12,6 V: isso é normal).
         quedaPendente?.let { q -> if (ligado) anotar(c, "tensao_queda", q, true) }
         quedaPendente = null
         if (firme && vAnterior != null && vAnterior - v > 1.2)
-            quedaPendente = "Queda brusca de tensão: %.1f V → %.1f V".format(vAnterior, v)
+            quedaPendente = Estilo.f("Queda brusca de tensão: %.1f V → %.1f V", vAnterior, v)
     }
     @Volatile private var quedaPendente: String? = null
 
@@ -96,7 +96,7 @@ object Vigia {
         partidaMin = minimo; partidaHora = System.currentTimeMillis()
         Prefs.setPartida(c, minimo.toFloat(), partidaHora)
         val (nota, alerta) = avaliarPartida(minimo)
-        anotar(c, "partida", "Partida: a tensão caiu até %.1f V (%s)".format(minimo, nota), alerta, intervaloMin = 0)
+        anotar(c, "partida", Estilo.f("Partida: a tensão caiu até %.1f V (%s)", minimo, nota), alerta, intervaloMin = 0)
     }
 
     fun avaliarPartida(v: Double): Pair<String, Boolean> = when {

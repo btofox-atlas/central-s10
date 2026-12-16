@@ -42,6 +42,7 @@ abstract class PaginaActivity(private val nome: String) : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Prefs.setPaginaInicio(this, nome)
+        Barras.aoVoltar(this) { voltar() }
     }
 
     override fun onResume() { super.onResume(); Prefs.setPaginaInicio(this, nome) }

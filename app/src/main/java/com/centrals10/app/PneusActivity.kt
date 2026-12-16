@@ -116,7 +116,7 @@ class PneusView(c: Context) : View(c) {
         cv.drawLine(corpo.left + cw * 0.12f, yPara, corpo.right - cw * 0.12f, yPara, p)
         cv.drawLine(corpo.left + cw * 0.08f, yTras, corpo.right - cw * 0.08f, yTras, p)
         cv.drawRoundRect(RectF(corpo.left + cw * 0.12f, yTras + ch * 0.04f, corpo.right - cw * 0.12f, corpo.bottom - ch * 0.05f), d(8f), d(8f), p)
-        t.color = Estilo.APAGADO; t.textSize = d(15f); t.typeface = Typeface.DEFAULT_BOLD
+        t.color = Estilo.APAGADO; t.textSize = d(15f) * Estilo.fonte(context); t.typeface = Typeface.DEFAULT_BOLD
         cv.drawText("FRENTE", cx, top + ch * 0.13f, t)
 
         // pneus
@@ -139,10 +139,10 @@ class PneusView(c: Context) : View(c) {
             t.typeface = Typeface.DEFAULT_BOLD; t.textSize = d(64f)
             t.color = if (kpa == null || v == null) Estilo.APAGADO else if (corP == Estilo.AZUL) Estilo.TEXTO else corP
             cv.drawText(if (v == null) "--" else if (kpa == null) "--" else "%.0f".format(kpa / 6.895), tx, y + d(6f), t)
-            t.typeface = Typeface.DEFAULT; t.textSize = d(18f); t.color = Estilo.TEXTO2
+            t.typeface = Typeface.DEFAULT; t.textSize = d(18f) * Estilo.fonte(context); t.color = Estilo.TEXTO2
             val sub = if (v == null) "psi" else if (kpa == null) "sem sinal" else "psi · $kpa kPa"
             cv.drawText(sub, tx, y + d(34f), t)
-            t.textSize = d(16f); t.color = Estilo.APAGADO
+            t.textSize = d(16f) * Estilo.fonte(context); t.color = Estilo.APAGADO
             cv.drawText(nomes[i], tx, y - d(52f), t)
         }
     }

@@ -154,7 +154,7 @@ class MusicaView(
 
     private fun emFundo(m: JSONObject, fim: (JSONObject?, String?) -> Unit) {
         Thread {
-            val (r, e) = try { fazer(m) to null } catch (x: Exception) { null to (x.message ?: x.toString()) }
+            val (r, e) = try { fazer(m) to null } catch (x: Exception) { null to Amigavel.erro(x.message ?: x.toString()) }
             h.post { if (ativo || e != null) fim(r, e) }
         }.start()
     }
@@ -305,7 +305,12 @@ class MusicaView(
         destino.addView(esperando)
         emFundo(m) { r, e ->
             destino.removeView(esperando)
-            if (e != null) { destino.addView(Estilo.texto(context, e, Estilo.T_CORPO, Estilo.AMBAR).apply { Icones.antes(this, "alerta", Estilo.AMBAR) }); return@emFundo }
+            if (e != null) {
+                destino.addView(Estilo.texto(context, e, Estilo.T_CORPO, Estilo.AMBAR).apply { Icones.antes(this, "alerta", Estilo.AMBAR) })
+                destino.addView(Estilo.botao(context, "Tentar de novo") { carregar(m, destino, fim) },
+                    LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = E(10f) })
+                return@emFundo
+            }
             if (r?.optBoolean("logado", true) == false) { mostrar(r); return@emFundo }
             fim(r ?: JSONObject())
         }

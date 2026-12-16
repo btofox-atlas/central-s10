@@ -13,4 +13,20 @@ object Barras {
         }
         return v
     }
+
+    /**
+     * Voltar do sistema no Android 13+ (voltar preditivo, manifesto enableOnBackInvokedCallback).
+     * Abaixo do 13 (rádio = Android 10) continua o onBackPressed de cada tela. Devolve o registro para [tirarVoltar].
+     */
+    fun aoVoltar(a: android.app.Activity, f: () -> Unit): Any? {
+        if (Build.VERSION.SDK_INT < 33) return null
+        val cb = android.window.OnBackInvokedCallback { f() }
+        a.onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb)
+        return cb
+    }
+
+    fun tirarVoltar(a: android.app.Activity, cb: Any?) {
+        if (Build.VERSION.SDK_INT >= 33 && cb is android.window.OnBackInvokedCallback)
+            a.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(cb)
+    }
 }

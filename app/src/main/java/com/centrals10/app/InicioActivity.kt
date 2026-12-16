@@ -125,6 +125,7 @@ class InicioActivity : Activity() {
         if (deitada) u = minOf(m.widthPixels / 1024f, m.heightPixels / 768f) * 0.85f
         s10 = Prefs.ehS10(this)
         montar()
+        Barras.aoVoltar(this) { voltarInicio() }
         if (Prefs.modo(this) == Prefs.MODO_RADIO) RadioService.iniciar(this)
         pedirPermissoes()
         // Estava no Offroad quando desligou: volta nele.
@@ -193,7 +194,44 @@ class InicioActivity : Activity() {
     }
 
     /** Localização (GPS/clima), Bluetooth (adaptador OBD, Android 12+) e notificações (Android 13+). */
+    /**
+     * Antes do pedido do Android, explica para que serve cada permissão. Se o Android já não mostra mais o pedido
+     * (recusado 2 vezes), só avisa com o atalho para os ajustes. "Agora não" espera 1 dia para perguntar de novo.
+     */
     private fun pedirPermissoes() {
+        val faltam = permissoesQueFaltam()
+        if (faltam.isEmpty()) return
+        val p = getSharedPreferences("permissoes", MODE_PRIVATE)
+        if (System.currentTimeMillis() - p.getLong("adiado", 0L) < 24 * 3600_000L) return
+        if (p.getBoolean("pediu", false) && faltam.none { shouldShowRequestPermissionRationale(it) }) {
+            p.edit().putLong("adiado", System.currentTimeMillis()).apply()   // avisa no máximo 1 vez por dia
+            avisarSemPermissao(); return
+        }
+        val linhas = ArrayList<String>()
+        if (faltam.any { "LOCATION" in it }) linhas += "• Localização: velocidade, clima e o portão quando chega perto"
+        if (faltam.any { "BLUETOOTH" in it }) linhas += "• Dispositivos próximos: conversar com o adaptador OBD"
+        if (faltam.any { "NOTIFICATIONS" in it }) linhas += "• Notificações: avisos do carro e da Central"
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("A Central precisa de ${if (linhas.size == 1) "uma permissão" else "${linhas.size} permissões"}")
+            .setMessage(linhas.joinToString("\n") + "\n\nNa próxima tela, toque em Permitir.")
+            .setPositiveButton("Continuar") { _, _ ->
+                p.edit().putBoolean("pediu", true).apply()
+                requestPermissions(faltam.toTypedArray(), 1)
+            }
+            .setNegativeButton("Agora não") { _, _ -> p.edit().putLong("adiado", System.currentTimeMillis()).apply(); avisarSemPermissao() }
+            .setCancelable(false)
+            .show()
+    }
+
+    /** Alguma permissão faltando: pílula com o atalho para os ajustes do app (as funções que dependem dela ficam paradas). */
+    private fun avisarSemPermissao() {
+        if (permissoesQueFaltam().isEmpty()) return
+        Pilulas.mostrar(this, Pilulas.Aviso("Falta permissão para a Central", "Velocidade, clima, OBD ou avisos podem ficar parados",
+            Pilulas.Nivel.ATENCAO, icone = "alerta", grupo = "permissao", segundos = 20,
+            acoes = listOf(Pilulas.Acao("Abrir ajustes", true) { Ditado.abrirAjusteApp(this) })))
+    }
+
+    private fun permissoesQueFaltam(): List<String> {
         val faltam = ArrayList<String>()
         fun falta(p: String) = checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED
         if (falta(Manifest.permission.ACCESS_FINE_LOCATION)) {
@@ -206,7 +244,7 @@ class InicioActivity : Activity() {
             if (falta(Manifest.permission.BLUETOOTH_SCAN)) faltam += Manifest.permission.BLUETOOTH_SCAN
         }
         if (android.os.Build.VERSION.SDK_INT >= 33 && falta("android.permission.POST_NOTIFICATIONS")) faltam += "android.permission.POST_NOTIFICATIONS"
-        if (faltam.isNotEmpty()) requestPermissions(faltam.toTypedArray(), 1)
+        return faltam
     }
 
     // ---------- Páginas: deslizar para a esquerda abre o Offroad (só S10, fora do modo Waze) ----------
@@ -275,10 +313,13 @@ class InicioActivity : Activity() {
     }
 
     @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    override fun onBackPressed() = voltarInicio()
+
+    /** Voltar fecha o painel aberto (gaveta, mensagens, portões). Sendo a tela inicial, "voltar" não sai dela. */
+    private fun voltarInicio() {
         if (gaveta.visibility == View.VISIBLE) gaveta.visibility = View.GONE
         if (painelMsgs.visibility == View.VISIBLE) painelMsgs.visibility = View.GONE
-        // Sendo a tela inicial, "voltar" não sai dela.
+        if (painelPortoes.visibility == View.VISIBLE) painelPortoes.visibility = View.GONE
     }
 
     /** Investigação: anota no diário as teclas que chegam (botões do volante, voz). Não muda o que a tecla faz. */
@@ -322,11 +363,12 @@ class InicioActivity : Activity() {
     override fun onRequestPermissionsResult(codigo: Int, p: Array<out String>, r: IntArray) {
         super.onRequestPermissionsResult(codigo, p, r)
         ligarGps()
+        if (r.any { it != PackageManager.PERMISSION_GRANTED }) avisarSemPermissao()
     }
 
     // ================= Tela =================
     private fun px(v: Float) = (v * u).toInt()
-    private fun TextView.tam(v: Float) = setTextSize(TypedValue.COMPLEX_UNIT_PX, v * u)
+    private fun TextView.tam(v: Float) = setTextSize(TypedValue.COMPLEX_UNIT_PX, v * u * Estilo.fonte(context))
 
     private fun txt(t: String, tamanho: Float, cor: Int = textoClaro, negrito: Boolean = false) = TextView(this).apply {
         text = t; tam(tamanho); setTextColor(cor)
@@ -733,9 +775,9 @@ class InicioActivity : Activity() {
         tCarro.setTextColor(textoApagado)
         if (s10) {
             val tb = Obd.valor("turbo")
-            tRumo.text = if (tb == null) "-- bar" else "%.1f bar".format(tb)
+            tRumo.text = if (tb == null) "-- bar" else Estilo.f("%.1f bar", tb)
             val pico = Obd.valor("turbo_pico")
-            tituloRumo.text = if (tb != null && pico != null && pico >= 0.2 && pico - tb >= 0.1) "Turbo · pico %.1f".format(pico) else "Turbo"
+            tituloRumo.text = if (tb != null && pico != null && pico >= 0.2 && pico - tb >= 0.1) Estilo.f("Turbo · pico %.1f", pico) else "Turbo"
         } else {
             // Sem turbo: nível do tanque (se a central informar) ou a carga do motor
             val comb = Obd.valor("comb"); val carga = Obd.valor("carga")
@@ -743,7 +785,7 @@ class InicioActivity : Activity() {
             val x = comb ?: carga
             tRumo.text = if (x == null) "-- %" else "%.0f %%".format(x)
         }
-        tBateria.text = if (v == null) "-- V" else "%.1f V".format(v)
+        tBateria.text = if (v == null) "-- V" else Estilo.f("%.1f V", v)
         tBateria.setTextColor(when {
             v == null -> textoClaro
             bateriaRuim || v < 11.8 -> Estilo.VERMELHO
@@ -844,9 +886,13 @@ class InicioActivity : Activity() {
         val antigos = mapOf("☀️" to "sol", "🌙" to "lua", "🌤" to "solNuvem", "☁️" to "nuvem", "🌫" to "nevoa",
             "🌧" to "chuva", "❄️" to "neve", "⛈" to "raio", "🌡" to "nuvem")
         val nome = partes[0].let { antigos[it] ?: it }
+        // Sem internet fica o último clima salvo: passando de 2 h, diz de quando é (e fica mais apagado).
+        val horas = (System.currentTimeMillis() - Prefs.climaHora(this)) / 3600_000L
+        val idade = if (horas >= 2) " · há ${if (horas >= 48) "${horas / 24} dias" else "$horas h"}" else ""
+        tClima.alpha = if (idade.isEmpty()) 1f else 0.6f
         if (partes.size == 2 && Icones.todos.containsKey(nome)) {
-            tClima.text = partes[1]; Icones.antes(tClima, nome, textoApagado, 1.1f)
-        } else tClima.text = t
+            tClima.text = partes[1] + idade; Icones.antes(tClima, nome, textoApagado, 1.1f)
+        } else tClima.text = t + idade
     }
 
     // ================= Música =================
@@ -1066,7 +1112,9 @@ class InicioActivity : Activity() {
         caixa.addView(campo)
         var dialogo: android.app.AlertDialog? = null
         fun ir(d: Destino) { dialogo?.dismiss(); Navegar.abrir(this, d) }
-        campo.setOnEditorActionListener { _, _, _ -> val t = campo.text.toString().trim(); if (t.isNotBlank()) ir(Destino(t)); true }
+        campo.setOnEditorActionListener { _, _, _ ->
+            val t = campo.text.toString().trim()
+            if (t.isBlank()) campo.error = "Digite um endereço, cidade ou lugar" else ir(Destino(t)); true }
         val recentes = Prefs.destinosRecentes(this)
         if (recentes.isNotEmpty()) caixa.addView(txt("Recentes", 22f, textoApagado).apply { setPadding(0, px(16f), 0, px(4f)) })
         for (d in recentes) caixa.addView(txt(d.descricao(), 28f, textoClaro).apply {
@@ -1077,10 +1125,15 @@ class InicioActivity : Activity() {
         val b = android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Para onde?")
             .setView(ScrollView(this).apply { addView(caixa) })
-            .setPositiveButton("Ir") { _, _ -> val t = campo.text.toString().trim(); if (t.isNotBlank()) Navegar.abrir(this, Destino(t)) }
+            .setPositiveButton("Ir", null)
             .setNeutralButton("Só abrir o mapa") { _, _ -> Navegar.abrirMapa(this) }
             .setNegativeButton("Cancelar", null)
         dialogo = b.show()
+        // Campo vazio: avisa no próprio campo e deixa a janela aberta (antes fechava sem fazer nada).
+        dialogo.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val t = campo.text.toString().trim()
+            if (t.isBlank()) { campo.error = "Digite um endereço, cidade ou lugar"; campo.requestFocus() } else ir(Destino(t))
+        }
     }
 
     // ================= Mensagens =================

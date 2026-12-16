@@ -129,7 +129,7 @@ class PainelObdActivity : Activity() {
             })
             atualizar += {
                 val v = Obd.valor(md.chave)
-                valor.text = if (v == null) "--" else "%.${md.casas}f".format(v)
+                valor.text = if (v == null) "--" else Estilo.f("%.${md.casas}f", v)
                 val alerta = v != null && md.alerta != null && v >= md.alerta ||
                     md.chave == "v" && v != null && v < 12.0
                 valor.setTextColor(if (alerta) Estilo.VERMELHO else claro)
@@ -171,8 +171,8 @@ class PainelObdActivity : Activity() {
             titulo.text = "${md.nome} (${md.unid})"
             g.dados = dados; g.min = md.min.toFloat(); g.max = md.max.toFloat(); g.invalidate()
             info.text = if (dados.isEmpty()) "Ainda sem dados." else
-                "Agora %.${md.casas}f · mínimo %.${md.casas}f · máximo %.${md.casas}f  (últimas %d leituras)"
-                    .format(dados.last(), dados.min(), dados.max(), dados.size)
+                Estilo.f("Agora %.${md.casas}f · mínimo %.${md.casas}f · máximo %.${md.casas}f  (últimas %d leituras)",
+                    dados.last(), dados.min(), dados.max(), dados.size)
         }
     }
 
@@ -230,15 +230,15 @@ class PainelObdActivity : Activity() {
         val sb = StringBuilder()
         val agora = Obd.valor("v")
         val rpm = Obd.valor("rpm") ?: 0.0
-        if (agora != null) sb.append("Agora: %.1f V".format(agora) + when {
+        if (agora != null) sb.append(Estilo.f("Agora: %.1f V", agora) + when {
             rpm > 500 && agora >= 13.5 -> " (alternador carregando ✔)"
             rpm > 500 -> " (motor ligado, mas carga baixa)"
             else -> ""
         })
-        Vigia.repouso?.let { sb.append("\nMotor desligado: %.1f V (%s)".format(it, Vigia.avaliarRepouso(it))) }
+        Vigia.repouso?.let { sb.append(Estilo.f("\nMotor desligado: %.1f V (%s)", it, Vigia.avaliarRepouso(it))) }
         Vigia.partidaMin?.let {
             val quando = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date(Vigia.partidaHora))
-            sb.append("\nÚltima partida ($quando): caiu até %.1f V (%s)".format(it, Vigia.avaliarPartida(it).first))
+            sb.append(Estilo.f("\nÚltima partida ($quando): caiu até %.1f V (%s)", it, Vigia.avaliarPartida(it).first))
         } ?: sb.append("\nPartida: ainda não medida. Ligue a chave, espere o OBD conectar () e dê a partida.")
         sb.append("\n\nReferência: desligado ≥ 12,5 V é bom. Na partida, acima de 10 V é bom; abaixo de 9,6 V a bateria está fraca.")
         return sb.toString()
@@ -300,7 +300,7 @@ class PainelObdActivity : Activity() {
     // ================= Pecinhas =================
     private fun px(v: Float) = (v * u).toInt()
     private fun txt(t: String, tam: Float, cor: Int, negrito: Boolean = false) = TextView(this).apply {
-        text = t; setTextSize(TypedValue.COMPLEX_UNIT_PX, tam * u); setTextColor(cor)
+        text = t; setTextSize(TypedValue.COMPLEX_UNIT_PX, tam * u * Estilo.fonte(context)); setTextColor(cor)
         if (negrito) typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
     }
     private fun caixa(cor: Int = cartao) = GradientDrawable().apply {

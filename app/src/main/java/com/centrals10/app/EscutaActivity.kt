@@ -180,11 +180,11 @@ class EscutaActivity : Activity() {
 
     private fun px(v: Int) = (v * u).toInt()
     private fun tv(t: String, sp: Float, cor: Int, negrito: Boolean) = TextView(this).apply {
-        text = t; setTextColor(cor); setTextSize(TypedValue.COMPLEX_UNIT_PX, sp * 1.6f * u)
+        text = t; setTextColor(cor); setTextSize(TypedValue.COMPLEX_UNIT_PX, sp * 1.6f * u * Estilo.fonte(context))
         if (negrito) typeface = Typeface.DEFAULT_BOLD
     }
     private fun botao(t: String, acao: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; setTextColor(claro); setTextSize(TypedValue.COMPLEX_UNIT_PX, 20f * 1.6f * u)
+        text = t; isAllCaps = false; setTextColor(claro); setTextSize(TypedValue.COMPLEX_UNIT_PX, 20f * 1.6f * u * Estilo.fonte(context))
         background = GradientDrawable().apply { setColor(Color.rgb(16, 24, 38)); setStroke(px(2), neon); cornerRadius = px(14).toFloat() }
         setPadding(px(12), px(14), px(12), px(14))
         setOnClickListener { acao() }

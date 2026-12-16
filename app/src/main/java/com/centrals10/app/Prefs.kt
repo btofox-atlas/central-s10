@@ -101,6 +101,10 @@ object Prefs {
     fun canalTeste(c: Context): Boolean = sp(c).getBoolean("canal_teste", ehS10(c))
     fun setCanalTeste(c: Context, v: Boolean) = sp(c).edit().putBoolean("canal_teste", v).apply()
 
+    /** Celular: usar a cor do sistema (Material You) no lugar do azul da Central. Padrão: não. */
+    fun corSistema(c: Context): Boolean = sp(c).getBoolean("cor_sistema", false)
+    fun setCorSistema(c: Context, v: Boolean) = sp(c).edit().putBoolean("cor_sistema", v).apply()
+
     /** Último protocolo OBD que funcionou (número do ATDPN). A S10 é o 6 (CAN 11 bits 500k). */
     fun obdProto(c: Context): String = sp(c).getString("obd_proto", "6") ?: "6"
     fun setObdProto(c: Context, v: String) = sp(c).edit().putString("obd_proto", v).apply()

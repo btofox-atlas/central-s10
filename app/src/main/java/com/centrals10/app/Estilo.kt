@@ -29,7 +29,8 @@ object Estilo {
     val TEXTO = Color.rgb(243, 245, 247)
     val TEXTO2 = Color.rgb(180, 189, 198)
     val APAGADO = Color.rgb(125, 135, 146)
-    val AZUL = Color.rgb(46, 166, 255)
+    /** Única cor de ação. No celular pode virar a cor do sistema (Material You), se ligado nos Ajustes. */
+    var AZUL = Color.rgb(46, 166, 255); private set
     val AZUL_ESCURO = Color.rgb(4, 18, 31)
     val AZUL_FUNDO = Color.rgb(22, 34, 46)
     val VERDE = Color.rgb(53, 208, 127)
@@ -44,6 +45,20 @@ object Estilo {
     const val T_LEGENDA = 15f
 
     fun dp(c: Context, v: Float) = (v * c.resources.displayMetrics.density).toInt()
+
+    /** Números para a tela sempre no jeito brasileiro (vírgula decimal), seja qual for o idioma do aparelho. */
+    val BR: java.util.Locale = java.util.Locale("pt", "BR")
+    fun f(formato: String, vararg v: Any?): String = String.format(BR, formato, *v)
+
+    /** Tamanho de fonte escolhido no Android (Acessibilidade). Limitado a 1,3x: as telas do rádio têm medida fixa. */
+    fun fonte(c: Context) = c.resources.configuration.fontScale.coerceIn(1f, 1.3f)
+
+    /** Celular com Android 12+: usa a cor de destaque do sistema (Material You) no lugar do azul. */
+    fun aplicarCorSistema(c: Context) {
+        if (android.os.Build.VERSION.SDK_INT >= 31 && Prefs.modo(c) != Prefs.MODO_RADIO && Prefs.corSistema(c))
+            AZUL = c.getColor(android.R.color.system_accent1_200)
+        else AZUL = Color.rgb(46, 166, 255)
+    }
 
     fun fundoCartao(c: Context, cor: Int = CARTAO, raio: Float = 18f, borda: Int = BORDA) = GradientDrawable().apply {
         setColor(cor); cornerRadius = dp(c, raio).toFloat(); setStroke(dp(c, 1f).coerceAtLeast(1), borda)

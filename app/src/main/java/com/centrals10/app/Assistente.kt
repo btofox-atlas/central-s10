@@ -373,7 +373,7 @@ object Assistente {
             is Cmd.Pneus -> feito(c, pneus(c), 7000)
             is Cmd.Bateria -> {
                 val v = Obd.valor("v")
-                feito(c, if (v == null) "Ainda não tenho a leitura da bateria" else "Bateria com ${"%.1f".format(v).replace('.', ',')} volts", 3500)
+                feito(c, if (v == null) "Ainda não tenho a leitura da bateria" else "Bateria com ${Estilo.f("%.1f", v)} volts", 3500)
             }
             is Cmd.Motor -> {
                 val t = Obd.valor("motor")

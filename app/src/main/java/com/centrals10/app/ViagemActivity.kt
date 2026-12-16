@@ -114,14 +114,14 @@ class ViagemActivity : PaginaActivity("viagem") {
         sb.setSpan(ForegroundColorSpan(Estilo.TEXTO2), i, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         return sb
     }
-    private fun km(v: Double) = num(if (v < 100) "%.1f".format(v) else "%.0f".format(v), "km")
+    private fun km(v: Double) = num(if (v < 100) Estilo.f("%.1f", v) else "%.0f".format(v), "km")
     private fun tempo(s: Double): CharSequence {
         val m = (s / 60).toInt()
         return if (m < 60) num("$m", "min") else num("${m / 60}h%02d".format(m % 60), "")
     }
     private fun vel(v: Double?) = if (v == null || v <= 0) "--" else num("%.0f".format(v), "km/h")
-    private fun kml(v: Double?) = if (v == null) "--" else num("%.1f".format(v), "km/l")
-    private fun litros(v: Double) = if (v < 0.5) "--" else num("%.1f".format(v), "L")
+    private fun kml(v: Double?) = if (v == null) "--" else num(Estilo.f("%.1f", v), "km/l")
+    private fun litros(v: Double) = if (v < 0.5) "--" else num(Estilo.f("%.1f", v), "L")
 
     private fun atualizar() {
         val a = Viagem.atual; val z = Viagem.acumulado
