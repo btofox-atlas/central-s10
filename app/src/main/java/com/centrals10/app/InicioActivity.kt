@@ -519,10 +519,10 @@ class InicioActivity : Activity() {
         fun card(titulo: String, valor: String): TextView {
             val c = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                background = caixa(); setPadding(px(8f), px(12f), px(8f), px(12f))
+                background = caixa(); setPadding(px(6f), px(5f), px(6f), px(5f))
             }
-            val v = txt(valor, 34f, textoClaro, true).apply { gravity = Gravity.CENTER }
-            c.addView(v); c.addView(txt(titulo, 19f, textoApagado).apply { gravity = Gravity.CENTER; ultimoTitulo = this })
+            val v = txt(valor, 28f, textoClaro, true).apply { gravity = Gravity.CENTER }
+            c.addView(v); c.addView(txt(titulo, 16f, textoApagado).apply { gravity = Gravity.CENTER; ultimoTitulo = this })
             cards.addView(c, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(px(5f), 0, px(5f), 0) })
             return v
         }
@@ -587,16 +587,17 @@ class InicioActivity : Activity() {
         this.dock = dock; gradeDock = dock
         fun atalho(icone: String, nome: String, acao: () -> Unit): TextView {
             val b = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                background = caixa(); setPadding(0, px(14f), 0, px(12f))
+                // 17/12/2026: botões na metade da altura (ícone ao lado do nome) para sobrar espaço para a S10.
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+                background = caixa(); setPadding(px(4f), px(9f), px(4f), px(9f))
                 setOnClickListener { acao() }
             }
             b.addView(ImageView(this).apply { setImageDrawable(IconeDrawable(icone, neon)) }.also { iconesDock += it },
-                LinearLayout.LayoutParams(px(40f), px(40f)).apply { bottomMargin = px(4f) })
-            val tn = txt(nome, 22f, textoClaro).apply { gravity = Gravity.CENTER }
+                LinearLayout.LayoutParams(px(28f), px(28f)).apply { rightMargin = px(6f) })
+            val tn = txt(nome, 18f, textoClaro).apply { gravity = Gravity.CENTER; maxLines = 1 }
             b.addView(tn)
             dock.addView(b, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply {
-                width = 0; setMargins(px(5f), px(5f), px(5f), px(5f))
+                width = 0; setMargins(px(5f), px(4f), px(5f), px(4f))
             })
             return tn
         }
