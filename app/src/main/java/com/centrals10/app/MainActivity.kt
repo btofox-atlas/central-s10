@@ -740,7 +740,12 @@ class MainActivity : Activity() {
 
         // Rádio
         val ipSalvo = Prefs.ipRadio(this)
-        val info = Estilo.retorno(this).apply { text = if (ipSalvo != null) "Último rádio encontrado: $ipSalvo" else "Rádio ainda não encontrado" }
+        val meuRadio = Vinculo.radioDoCelular(this)
+        val info = Estilo.retorno(this).apply {
+            text = (if (meuRadio != null) "Ligado ao rádio da ${Prefs.nomeCarro(this@MainActivity)} (nº ${meuRadio.take(6)}). Só ele recebe as suas mensagens e o GPS.\n"
+                else "Ainda não conhece o rádio deste celular: o primeiro rádio da ${Prefs.nomeCarro(this@MainActivity)} que responder fica sendo o dele.\n") +
+                (if (ipSalvo != null) "Último endereço: $ipSalvo" else "Rádio ainda não encontrado")
+        }
         val campoIp = EditText(this).apply {
             hint = "IP do rádio (só se não achar sozinho)"; setText(ipSalvo ?: "")
             setTextColor(Estilo.TEXTO); setHintTextColor(Estilo.TEXTO2); textSize = Estilo.T_CORPO
@@ -768,6 +773,13 @@ class MainActivity : Activity() {
             },
             info,
             Estilo.linha(this, "Testar Bluetooth com o rádio", "Teste: o controle de música funcionaria sem Wi-Fi?", "›") { testarBluetooth() },
+            Estilo.linha(this, "Esquecer o rádio deste celular", "Use só se trocar o rádio ou reinstalar a Central nele", "›") {
+                android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle("Esquecer o rádio?")
+                    .setMessage("O celular vai procurar o rádio da ${Prefs.nomeCarro(this)} de novo. Faça isso perto da caminhonete, longe de outras centrais.")
+                    .setPositiveButton("Esquecer") { _, _ -> Vinculo.esquecer(this); Rede.recomecar(); montar() }
+                    .setNegativeButton("Cancelar", null).show()
+            },
             Estilo.linha(this, "Avançado", "IP do rádio manual", "▾") { avancado.visibility = if (avancado.visibility == View.GONE) View.VISIBLE else View.GONE },
             avancado,
         )

@@ -24,11 +24,28 @@ import android.os.SystemClock
  */
 @SuppressLint("MissingPermission")
 object InternetBt {
-    /** O rádio tem internet de verdade agora (rede ativa validada pelo Android: Wi-Fi ou Bluetooth do celular)? */
+    /** O rádio tem internet de verdade agora? Qualquer rede validada pelo Android conta: Wi-Fi, 4G do chip
+     *  ou Bluetooth do celular (pedido do usuário 17/12/2026: não avisar "sem internet" se o 4G tem internet). */
     fun temInternet(c: Context): Boolean = try {
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        @Suppress("DEPRECATION")
+        cm.allNetworks.any { n ->
+            cm.getNetworkCapabilities(n)?.let {
+                it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            } == true
+        }
     } catch (_: Exception) { true }   // na dúvida, não assusta
+
+    /** Os dados móveis (chip no rádio) estão com internet de verdade? Então não precisa da internet do celular. */
+    private fun chipOk(c: Context): Boolean = try {
+        val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        @Suppress("DEPRECATION")
+        cm.allNetworks.any { n ->
+            cm.getNetworkCapabilities(n)?.let {
+                it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            } == true
+        }
+    } catch (_: Exception) { false }
 
     private const val PAN = 5   // BluetoothProfile.PAN
     private const val ESPERA_SEM_WIFI = 15_000L
@@ -169,11 +186,14 @@ object InternetBt {
                     AcordarReceiver.ligouEm >= AcordarReceiver.desligouEm
                 if (!ligada) telaApagada = true else if (telaApagada) { telaApagada = false; voltouEm = agora }
                 val recemLigado = !ligada || agora - maxOf(subiuEm, AcordarReceiver.ligouEm, voltouEm) < ESPERA_AO_LIGAR
-                estado = (if (wifiOk) "Wi-Fi com internet" else "sem Wi-Fi") + " · " + (if (con) "internet do celular LIGADA" else "internet do celular desligada") +
+                val chip = !wifiOk && chipOk(c)
+                estado = (if (wifiOk) "Wi-Fi com internet" else if (chip) "sem Wi-Fi, 4G do chip com internet" else "sem Wi-Fi") + " · " + (if (con) "internet do celular LIGADA" else "internet do celular desligada") +
                     (if (teste) " (teste)" else "") + (if (!ligada) " · rádio desligado" else if (recemLigado && !wifiOk && !con) " · esperando 60 s depois de ligar" else "")
                 anotarSeMudou(estado)
                 when {
                     !teste && recemLigado && !wifiOk && !con -> {}   // esperando o Bluetooth do rádio acordar (estado já diz)
+                    !teste && chip && !con -> {}   // o 4G do chip já dá internet: não precisa do celular
+                    !teste && chip && con && ligadoPorMim && tempo > ESPERA_COM_WIFI -> trocar(c, d, false, "4G do chip com internet")
                     (teste || (!wifiOk && tempo > ESPERA_SEM_WIFI)) && !con -> trocar(c, d, true, if (teste) "teste" else "Wi-Fi sem internet há ${tempo / 1000} s")
                     !teste && wifiOk && tempo > ESPERA_COM_WIFI && con && ligadoPorMim -> trocar(c, d, false, "Wi-Fi voltou")
                 }

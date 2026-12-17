@@ -191,15 +191,23 @@ class RadioService : Service() {
     }
 
     /** Um pedido do celular (pelo Wi-Fi, porta 47820, ou pelo Bluetooth, EloRadio). */
+    @Volatile private var recusaAnotada = 0L
+
     fun processar(msg: JSONObject): JSONObject {
+            // Só atende o celular do próprio carro (17/12/2026: WhatsApp da S10 aparecia na central da TR4).
+            Vinculo.recusa(Prefs.carro(this), Vinculo.idRadio(this), msg)?.let { motivo ->
+                val agora = System.currentTimeMillis()
+                if (agora - recusaAnotada > 60_000L) { recusaAnotada = agora; Diario.anotar("recusado: $motivo (${msg.optString("tipo")})") }
+                return Vinculo.respostaRecusa(this)
+            }
             val resposta = JSONObject()
             try {
                 when (msg.optString("tipo")) {
                     "ping" -> resposta.put("ok", true)
                     "gps" -> { GpsRadio.receber(msg); resposta.put("ok", true) }
-                    "volumes" -> return Volumes.ler(this).put("versao", BuildConfig.VERSION_NAME).put("carro", Prefs.carro(this))
+                    "volumes" -> return Volumes.ler(this).put("versao", BuildConfig.VERSION_NAME).put("carro", Prefs.carro(this)).put("id", Vinculo.idRadio(this))
                     "volumeDef" -> return Volumes.definir(this, msg.optInt("id"), msg.optInt("valor", -1), msg.optInt("passo"))
-                        .put("versao", BuildConfig.VERSION_NAME).put("carro", Prefs.carro(this))
+                        .put("versao", BuildConfig.VERSION_NAME).put("carro", Prefs.carro(this)).put("id", Vinculo.idRadio(this))
                     "btteste" -> { BtTeste.iniciar(this, true, msg.optInt("s", 90)); resposta.put("ok", true) }
                     "btteste-log" -> resposta.put("ok", true).put("log", BtTeste.texto())
                     "destino" -> {
@@ -232,7 +240,7 @@ class RadioService : Service() {
                     }
                     else -> resposta.put("ok", false).put("erro", "tipo desconhecido")
                 }
-                resposta.put("versao", BuildConfig.VERSION_NAME).put("carro", Prefs.carro(this))
+                resposta.put("versao", BuildConfig.VERSION_NAME).put("carro", Prefs.carro(this)).put("id", Vinculo.idRadio(this))
             } catch (e: Exception) {
                 resposta.put("ok", false).put("erro", e.toString())
             }

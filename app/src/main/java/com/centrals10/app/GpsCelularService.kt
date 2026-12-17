@@ -95,7 +95,7 @@ class GpsCelularService : Service(), LocationListener {
         if (!viaBt || agora - ultimoWifi > 20_000L) {
             ultimoWifi = agora
             val ip = Prefs.ipRadio(this)
-            val r = ip?.let { try { Rede.mandar(it, msg) } catch (_: Exception) { null } }
+            val r = ip?.let { try { Rede.mandar(this, it, msg) } catch (_: Exception) { null } }
             if (r != null) {
                 falhas = 0
                 if (viaBt) { viaBt = false; EloCelular.fechar() }
@@ -184,7 +184,7 @@ class GpsCelularService : Service(), LocationListener {
             return
         }
         val ip = ipRadio ?: return
-        val dados = j.toString().toByteArray(Charsets.UTF_8)
+        val dados = Vinculo.marcar(this, j).toString().toByteArray(Charsets.UTF_8)
         envio.post {
             try { socket?.send(DatagramPacket(dados, dados.size, ip, GpsRadio.PORTA_GPS)) } catch (_: Exception) { }
         }

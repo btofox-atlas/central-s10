@@ -39,6 +39,7 @@ object GpsRadio {
         if (socket != null) return
         val lm = c.applicationContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         lmGuardado = lm
+        val app = c.applicationContext
         val h = Handler(Looper.getMainLooper())
         val ds = try {
             DatagramSocket(null).apply { reuseAddress = true; bind(InetSocketAddress(PORTA_GPS)) }
@@ -51,7 +52,8 @@ object GpsRadio {
                     val p = DatagramPacket(buf, buf.size)
                     ds.receive(p)
                     val j = JSONObject(String(p.data, 0, p.length, Charsets.UTF_8))
-                    if (j.optString("tipo") == "gps") h.post { aplicar(lm, j) }
+                    // Só o GPS do celular do próprio carro (Vinculo).
+                    if (j.optString("tipo") == "gps" && Vinculo.recusa(Prefs.carro(app), Vinculo.idRadio(app), j) == null) h.post { aplicar(lm, j) }
                 } catch (e: Exception) {
                     if (ds.isClosed) break
                 }

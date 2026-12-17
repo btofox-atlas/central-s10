@@ -24,6 +24,9 @@ import kotlin.math.tan
  * Arrastar gira; segurar o dedo troca o jeito de mostrar a S10.
  */
 class S10GlView(c: Context) : GLSurfaceView(c) {
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); vivas.add(this) }
+    override fun onDetachedFromWindow() { vivas.remove(this); super.onDetachedFromWindow() }
+
     /** Segurar o dedo (sem arrastar). */
     var aoSegurar: (() -> Unit)? = null
 
@@ -41,6 +44,7 @@ class S10GlView(c: Context) : GLSurfaceView(c) {
         setEGLConfigChooser(8, 8, 8, 8, 16, 0)
         holder.setFormat(PixelFormat.TRANSLUCENT)
         setZOrderOnTop(true)   // fundo transparente por cima do brilho azul
+        criadas++
         setRenderer(Desenho())
         renderMode = RENDERMODE_CONTINUOUSLY
     }
@@ -108,6 +112,7 @@ class S10GlView(c: Context) : GLSurfaceView(c) {
         }
 
         override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
+            superficies++
             glViewport(0, 0, w, h); aspecto = w.toFloat() / h.coerceAtLeast(1)
         }
 
@@ -281,6 +286,10 @@ class S10GlView(c: Context) : GLSurfaceView(c) {
     }
 
     companion object {
+        /** Diagnóstico (17/12/2026, dois carros 3D na tela): quantas vistas 3D existem e estão na janela agora. */
+        val vivas: MutableSet<S10GlView> = java.util.Collections.synchronizedSet(HashSet())
+        @Volatile var criadas = 0
+        @Volatile var superficies = 0
         private const val VS_CARRO = """
             uniform mat4 uMvp; uniform mat4 uM;
             attribute vec3 aP; attribute vec3 aN; attribute vec2 aT;

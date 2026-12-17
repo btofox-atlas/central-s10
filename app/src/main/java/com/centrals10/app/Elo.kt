@@ -188,10 +188,33 @@ object EloCelular {
         listOf("android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT")
             .all { c.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
-    /** Pedido pelo Bluetooth. Bloqueia (não chamar na tela). Devolve null se não deu. */
+    /** Aparelhos Bluetooth de OUTRO rádio (ex.: a central da TR4): nunca conectar de novo neste processo. */
+    private val evitados = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /**
+     * Pedido pelo Bluetooth. Bloqueia (não chamar na tela). Devolve null se não deu.
+     * Só fala com o rádio deste celular: ao conectar, um "ping" confere o carro e o número do rádio (Vinculo);
+     * se for outro, desconecta, marca o aparelho e procura de novo (17/12/2026).
+     */
     fun pedir(c: Context, msg: JSONObject, tempoMs: Long = 5000): JSONObject? = synchronized(trava) {
         if (!temPermissao(c)) return null
-        if (!conectado && !conectar(c)) return null
+        if (!conectado) {
+            var ok = false
+            for (tentativa in 0 until 3) {
+                if (!conectar(c)) return null
+                val p = trocar(Vinculo.marcar(c, JSONObject().put("tipo", "ping")), 4000)
+                if (p != null && Vinculo.ehMeu(c, p)) { Vinculo.aprender(c, p); ok = true; break }
+                gatt?.device?.address?.let { evitados.add(it) }
+                fechar()
+            }
+            if (!ok) return null
+        }
+        val r = trocar(Vinculo.marcar(c, JSONObject(msg.toString())), tempoMs) ?: return null
+        if (!Vinculo.ehMeu(c, r)) { gatt?.device?.address?.let { evitados.add(it) }; fechar(); return null }
+        return r
+    }
+
+    private fun trocar(msg: JSONObject, tempoMs: Long): JSONObject? {
         val g = gatt ?: return null
         val ch = carac ?: return null
         val fim = CountDownLatch(1)
@@ -224,7 +247,9 @@ object EloCelular {
         var achado: BluetoothDevice? = null
         val achou = CountDownLatch(1)
         val cb = object : ScanCallback() {
-            override fun onScanResult(t: Int, r: ScanResult) { if (achado == null) { achado = r.device; achou.countDown() } }
+            override fun onScanResult(t: Int, r: ScanResult) {
+                if (achado == null && r.device.address !in evitados) { achado = r.device; achou.countDown() }
+            }
             override fun onScanFailed(e: Int) { achou.countDown() }
         }
         try {

@@ -104,6 +104,8 @@ class InicioActivity : Activity() {
     private lateinit var tMsgs: TextView
     private var mostrar3dAgora: (() -> Unit)? = null
     private var s10Gl: S10GlView? = null
+    private var estaNaFrente = false
+    private var fotoArea: FrameLayout? = null
     private lateinit var tituloRumo: TextView
     private var s10 = true          // S10 (portas, luzes, 3D) ou outro carro (só motor, foto)
     private var deitada = false     // tela deitada (1280x720): S10/carro à esquerda, cards e botões à direita
@@ -124,6 +126,7 @@ class InicioActivity : Activity() {
         deitada = m.widthPixels > m.heightPixels
         if (deitada) u = minOf(m.widthPixels / 1024f, m.heightPixels / 768f) * 0.85f
         s10 = Prefs.ehS10(this)
+        abertas.add(this)
         montar()
         Barras.aoVoltar(this) { voltarInicio() }
         if (Prefs.modo(this) == Prefs.MODO_RADIO) RadioService.iniciar(this)
@@ -329,7 +332,10 @@ class InicioActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
+    override fun onDestroy() { abertas.remove(this); super.onDestroy() }
+
     override fun onResume() {
+        estaNaFrente = true
         super.onResume()
         if (Prefs.ehS10(this) != s10) { recreate(); return }   // trocaram o carro nos ajustes
         h.post(relogio)
@@ -343,6 +349,7 @@ class InicioActivity : Activity() {
     }
 
     override fun onPause() {
+        estaNaFrente = false
         h.removeCallbacksAndMessages(null)
         desligarGps()
         desligarMusica()
@@ -443,7 +450,7 @@ class InicioActivity : Activity() {
         }
 
         // --- A S10 ---
-        val foto = FrameLayout(this)
+        val foto = FrameLayout(this); fotoArea = foto
         areaCarro = foto
         this.foto = foto
         foto.addView(View(this).apply {
@@ -1293,6 +1300,23 @@ class InicioActivity : Activity() {
     }
 
     companion object {
+        /** Diagnóstico pelo PC (/tela3d): telas iniciais vivas e o que cada uma mostra no lugar da S10. */
+        val abertas = java.util.Collections.synchronizedSet(HashSet<InicioActivity>())
+        fun diagnostico3d(): String = buildString {
+            appendLine("telas iniciais abertas: ${abertas.size}")
+            appendLine("vistas 3D: criadas=${S10GlView.criadas} na janela=${S10GlView.vivas.size} superfícies=${S10GlView.superficies}")
+            for (a in abertas.toList()) {
+                appendLine("- ${Integer.toHexString(System.identityHashCode(a))} resumida=${a.estaNaFrente} modoWaze=${a.modoWaze} modo=${Prefs.s10Modo(a)}")
+                val f = a.fotoArea ?: continue
+                appendLine("  área da S10: ${f.width}x${f.height} em y=${IntArray(2).also { f.getLocationOnScreen(it) }[1]}")
+                for (i in 0 until f.childCount) {
+                    val v = f.getChildAt(i)
+                    val vis = when (v.visibility) { android.view.View.VISIBLE -> "VISÍVEL"; android.view.View.GONE -> "gone"; else -> "invisível" }
+                    appendLine("  ${v.javaClass.simpleName}: $vis ${v.width}x${v.height} alpha=${v.alpha}")
+                }
+            }
+        }
+
         const val EXTRA_PORTAO = "portao"
         /** Quem o Android abre no botão Início: "com.pacote/.Activity" (ResolverActivity = ninguém escolhido). */
         fun inicioPadrao(c: Context): String = try {

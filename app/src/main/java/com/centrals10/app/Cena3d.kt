@@ -48,7 +48,8 @@ class Cena3d(val modelo: Glb.Modelo) {
     fun vistaProj(aspecto: Float): FloatArray {
         val vfov = 30.0 * PI / 180
         val hfov = 2 * kotlin.math.atan(tan(vfov / 2) * aspecto)
-        val dist = max(3.35 / tan(hfov / 2), 1.95 / tan(vfov / 2))
+        // Folga em volta do carro (metros). 17/12/2026: 3,35/1,95 -> 3,0/1,75 = carro ~12% maior (usuário achou pequeno).
+        val dist = max(3.0 / tan(hfov / 2), 1.75 / tan(vfov / 2))
         camera[0] = alvo[0] + (dist * cos(pitch) * sin(yaw)).toFloat()
         camera[1] = alvo[1] + (dist * sin(pitch)).toFloat()
         camera[2] = alvo[2] + (dist * cos(pitch) * cos(yaw)).toFloat()
