@@ -3,12 +3,15 @@ package com.centrals10.app
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.BitmapFactory
-import android.graphics.PixelFormat
+import android.graphics.SurfaceTexture
+import android.opengl.EGL14
+import android.opengl.EGLConfig as EglConfig14
 import android.opengl.GLES20.*
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.util.Log
 import android.view.MotionEvent
+import android.view.TextureView
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.microedition.khronos.egl.EGLConfig
@@ -22,8 +25,13 @@ import kotlin.math.tan
  * A S10 3D feita no ComfyUI (res/raw/s10_3d.glb), desenhada com OpenGL ES 2.0.
  * Portas abrem, rodas giram com a velocidade, luzes acendem com brilho (estado da Carroceria).
  * Arrastar gira; segurar o dedo troca o jeito de mostrar a S10.
+ *
+ * Desde a 2.8 é uma TextureView com fio próprio de OpenGL (antes GLSurfaceView com setZOrderOnTop).
+ * A camada separada do GLSurfaceView às vezes ficava esquecida no rádio: aparecia um 2º carro PARADO
+ * por cima do que gira (17/12/2026) e o 3D passava na frente dos painéis. Na TextureView o desenho
+ * fica dentro da própria tela, como as outras vistas.
  */
-class S10GlView(c: Context) : GLSurfaceView(c) {
+class S10GlView(c: Context) : TextureView(c), TextureView.SurfaceTextureListener {
     override fun onAttachedToWindow() { super.onAttachedToWindow(); vivas.add(this) }
     override fun onDetachedFromWindow() { vivas.remove(this); super.onDetachedFromWindow() }
 
@@ -39,14 +47,70 @@ class S10GlView(c: Context) : GLSurfaceView(c) {
         Glb.ler(resources.openRawResource(R.raw.s10_3d).use { it.readBytes() })
     } catch (e: Exception) { Log.e("S10Gl", "modelo", e); null }
 
+    private val desenho = Desenho()
+    @Volatile private var pausado = false
+    private var fio: Fio? = null
+
     init {
-        setEGLContextClientVersion(2)
-        setEGLConfigChooser(8, 8, 8, 8, 16, 0)
-        holder.setFormat(PixelFormat.TRANSLUCENT)
-        setZOrderOnTop(true)   // fundo transparente por cima do brilho azul
+        isOpaque = false   // fundo transparente por cima do brilho azul
+        surfaceTextureListener = this
         criadas++
-        setRenderer(Desenho())
-        renderMode = RENDERMODE_CONTINUOUSLY
+    }
+
+    fun onPause() { pausado = true }
+    fun onResume() { pausado = false }
+
+    override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+        fio?.parar()
+        fio = Fio(st, w, h).also { it.start() }
+    }
+    override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) { fio?.tamanho(w, h) }
+    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { fio?.parar(); fio = null; return true }
+    override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+
+    /** Fio de desenho: contexto OpenGL ES 2.0 na SurfaceTexture, ~25 quadros/s (o Desenho dorme entre quadros). */
+    private inner class Fio(private val st: SurfaceTexture, @Volatile private var w: Int, @Volatile private var h: Int) : Thread("s10gl") {
+        @Volatile private var rodar = true
+        @Volatile private var mudou = true
+        fun tamanho(nw: Int, nh: Int) { w = nw; h = nh; mudou = true }
+        fun parar() { rodar = false; interrupt(); try { join(800) } catch (_: InterruptedException) {} }
+
+        override fun run() {
+            val dpy = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+            val v = IntArray(2)
+            if (!EGL14.eglInitialize(dpy, v, 0, v, 1)) { Log.e("S10Gl", "eglInitialize"); return }
+            val attrs = intArrayOf(
+                EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+                EGL14.EGL_DEPTH_SIZE, 16, EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT, EGL14.EGL_NONE)
+            val cfgs = arrayOfNulls<EglConfig14>(1); val n = IntArray(1)
+            if (!EGL14.eglChooseConfig(dpy, attrs, 0, cfgs, 0, 1, n, 0) || n[0] == 0) { Log.e("S10Gl", "eglChooseConfig"); return }
+            val ctx = EGL14.eglCreateContext(dpy, cfgs[0], EGL14.EGL_NO_CONTEXT,
+                intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
+            val sup = EGL14.eglCreateWindowSurface(dpy, cfgs[0], st, intArrayOf(EGL14.EGL_NONE), 0)
+            if (ctx == EGL14.EGL_NO_CONTEXT || sup == EGL14.EGL_NO_SURFACE || !EGL14.eglMakeCurrent(dpy, sup, sup, ctx)) {
+                Log.e("S10Gl", "egl: contexto/superfície")
+                if (sup != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(dpy, sup)
+                if (ctx != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(dpy, ctx)
+                return
+            }
+            try {
+                desenho.onSurfaceCreated(null, null)
+                while (rodar) {
+                    if (pausado) { try { sleep(150) } catch (_: InterruptedException) {}; continue }
+                    if (mudou) { mudou = false; desenho.onSurfaceChanged(null, w, h) }
+                    desenho.onDrawFrame(null)
+                    if (!rodar) break
+                    if (!EGL14.eglSwapBuffers(dpy, sup)) { Log.e("S10Gl", "swap ${EGL14.eglGetError()}"); break }
+                }
+            } catch (e: Exception) {
+                Log.e("S10Gl", "desenho", e)
+            } finally {
+                EGL14.eglMakeCurrent(dpy, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                EGL14.eglDestroySurface(dpy, sup)
+                EGL14.eglDestroyContext(dpy, ctx)
+            }
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -69,7 +133,7 @@ class S10GlView(c: Context) : GLSurfaceView(c) {
     }
     override fun performClick(): Boolean { super.performClick(); return true }
 
-    private inner class Desenho : Renderer {
+    private inner class Desenho : GLSurfaceView.Renderer {
         private val cena = modelo?.let { Cena3d(it) }
         private var vbos = IntArray(0)
         private var tex = 0
