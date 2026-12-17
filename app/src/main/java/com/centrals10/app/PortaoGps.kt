@@ -27,6 +27,9 @@ object PortaoGps {
     /** Casa: chega mais rápido (asfalto), pergunta a 100 m (pedido do usuário 15/12/2026). Barracão fica nos 50 m (estrada ruim). */
     const val PERTO_CASA = 100.0
     fun perto(nome: String) = if (nome == "casa") PERTO_CASA else PERTO
+    /** Saída: ligou a menos disso do lugar. Barracão 80 m (o carro fica parado ~62 m do ponto, 17/12/2026); casa igual à chegada. */
+    const val SAIDA_BARRACAO = 80.0
+    fun raioSaida(nome: String) = if (nome == "barracao") SAIDA_BARRACAO else perto(nome)
     /** Arma quando o carro esteve a mais que isso do lugar (casa e barracão ficam perto um do outro). */
     const val LONGE = 200.0
     /** Chegando (armado e mais perto que isso): fica só na carroceria para não perder a piscada do farol. */
@@ -122,7 +125,7 @@ object PortaoGps {
             }
             if (ruim) continue
             // Saída: primeira posição boa depois de ligar, dentro do raio do lugar = candidato a sair por esse portão.
-            if (armado[nome] == null && dist < perto(nome) && !saida.containsKey(nome)) {
+            if (armado[nome] == null && dist < raioSaida(nome) && !saida.containsKey(nome)) {
                 saida[nome] = l.latitude to l.longitude
                 Diario.anotar("portão pelo GPS: ligou perto de $nome (${dist.toInt()} m): pergunta ao começar a sair")
             }

@@ -6,6 +6,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PortaoGpsTest {
+    @Test fun raioDaSaida() {
+        assertEquals(80.0, PortaoGps.raioSaida("barracao"), 0.0)
+        assertEquals(PortaoGps.PERTO_CASA, PortaoGps.raioSaida("casa"), 0.0)
+        assertEquals(PortaoGps.PERTO, PortaoGps.perto("barracao"), 0.0)   // chegada continua 50 m
+    }
+
     @Test fun saidaSoQuandoComecaASair() {
         assertFalse(PortaoGps.decidirSaida(true, 0.0, false, 3.0))     // ligado e parado (GPS variando)
         assertTrue(PortaoGps.decidirSaida(true, 0.0, true, 0.0))       // engatou a ré
