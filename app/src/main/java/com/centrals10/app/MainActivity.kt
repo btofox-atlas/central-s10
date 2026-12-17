@@ -518,6 +518,9 @@ class MainActivity : Activity() {
         add(cartaoSt)
         emSegundoPlano({
             val r = Rede.enviar(this, JSONObject().put("tipo", "ping"))
+            if (Localizacao.url(this) == null) try {
+                Rede.enviar(this, JSONObject().put("tipo", "nuvem")).optString("url").ifBlank { null }?.let { Localizacao.setUrl(this, it) }
+            } catch (_: Exception) { }
             "ok:" + r.optString("versao")
         }) { res ->
             stRadio.mostrar(if (res.startsWith("ok:")) Estilo.status(this, "Rádio", "Conectado", Estilo.VERDE)
@@ -559,6 +562,9 @@ class MainActivity : Activity() {
         }
         c.addView(Estilo.texto(this, "Ou, em qualquer app: Compartilhar › Enviar p/ o carro", Estilo.T_LEGENDA, Estilo.TEXTO2).apply { setPadding(0, E(10f), 0, 0) })
         add(c)
+
+        // --- Onde está a S10? (pela internet do rádio, só quando pedir) ---
+        if (Prefs.ehS10(this)) add(Localizacao.cartao(this))
 
         // --- Música do rádio ---
         val m = Estilo.cartao(this)

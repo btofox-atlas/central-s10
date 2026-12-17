@@ -40,6 +40,7 @@ object DiarioNuvem {
         pendente = File(c.filesDir, "diario-envio.txt")
         h.postDelayed(ciclo, 60_000L)
         LogSistema.iniciar(c)
+        Localizar.iniciar(c)
     }
 
     /** Chamado pelo Diario a cada linha (já dentro do synchronized do Diario). */
@@ -95,7 +96,7 @@ object DiarioNuvem {
     }
 
     /** POST de texto. O Apps Script responde 302 para outro endereço onde fica a resposta (GET). */
-    private fun postar(url: String, corpo: String): String {
+    fun postar(url: String, corpo: String): String {
         val b = corpo.toByteArray(Charsets.UTF_8)
         val con = URL(url).openConnection() as HttpURLConnection
         con.instanceFollowRedirects = false

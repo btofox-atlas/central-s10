@@ -123,7 +123,7 @@ class RadioService : Service() {
     private val acordou = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             Diario.anotar("sistema: ${i.action?.substringAfterLast('.')}")
-            if (i.action?.endsWith("ACC_OFF") == true || i.action?.endsWith("DO_SHUTDOWN") == true) DiarioNuvem.enviarJa()
+            if (i.action?.endsWith("ACC_OFF") == true || i.action?.endsWith("DO_SHUTDOWN") == true) { DiarioNuvem.enviarJa(); Localizar.aoDesligar() }
             AcordarReceiver.marcar(c, i.action)
             if (i.action != Intent.ACTION_SCREEN_ON && !AcordarReceiver.ehLigar(i.action)) return
             Midia.retomar(c)
@@ -204,6 +204,9 @@ class RadioService : Service() {
             try {
                 when (msg.optString("tipo")) {
                     "ping" -> resposta.put("ok", true)
+                    // "Onde está a S10?": o endereço secreto do script só vai para o celular marcado deste carro (Vinculo).
+                    "nuvem" -> if (msg.optString("deCarro") == Prefs.carro(this) && msg.optString("paraRadio") == Vinculo.idRadio(this))
+                        resposta.put("ok", true).put("url", Prefs.diarioUrl(this) ?: "") else resposta.put("ok", false)
                     "gps" -> { GpsRadio.receber(msg); resposta.put("ok", true) }
                     "volumes" -> return Volumes.ler(this).put("versao", BuildConfig.VERSION_NAME).put("carro", Prefs.carro(this)).put("id", Vinculo.idRadio(this))
                     "volumeDef" -> return Volumes.definir(this, msg.optInt("id"), msg.optInt("valor", -1), msg.optInt("passo"))
