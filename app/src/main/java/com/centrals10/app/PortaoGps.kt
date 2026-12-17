@@ -16,6 +16,10 @@ import kotlin.math.hypot
  * Para não perguntar à toa: o lugar só fica "armado" depois que o carro esteve a mais de [LONGE] m dele
  * (sair de casa não pergunta; ligar o carro já em casa não pergunta). Pergunta uma vez ao entrar no raio de [PERTO] m
  * andando, e só arma de novo quando se afastar.
+ *
+ * Saída (pedido do usuário 16/12/2026): ligou o carro dentro do raio de [perto] do lugar e o carro começou a se mexer
+ * (ré engatada, velocidade >= 3 km/h ou andou [MOVEU] m) -> "Abrir o portão para sair?", uma vez por partida.
+ * Depois de abrir vem a mesma pergunta de fechar da chegada (farol alto 2x).
  */
 object PortaoGps {
     /** Pergunta a 50 m: dá para ver o portão (pedido do usuário 15/12/2026). */
@@ -31,6 +35,8 @@ object PortaoGps {
     const val PRECISAO_PERGUNTA = 25f
     /** Lugares guardados que têm portão no PPA ON (nome igual ao do Comandos.Portao). */
     val COM_PORTAO = listOf("casa", "barracao")
+    /** Andou isso desde onde estava parado ao ligar = começou a sair (o GPS parado varia uns 2-4 m). */
+    const val MOVEU = 10.0
 
     private var app: Context? = null
     private val armado = HashMap<String, Boolean>()
@@ -39,6 +45,10 @@ object PortaoGps {
     /** Para o diário: o que já foi anotado nesta chegada (perto / no raio), e o motivo de estar desligado. */
     private val anotado = HashMap<String, Int>()
     private var motivoAnotado: String? = null
+    /** Saída: lugar onde o carro foi ligado -> posição de partida (lat, lon). Sai da lista ao perguntar ou ao se afastar. */
+    private val saida = HashMap<String, Pair<Double, Double>>()
+    /** Chave ligada de novo com o processo ainda vivo: recomeça como se tivesse acabado de ligar. */
+    private var ligadaVista = 0L
 
     fun iniciar(c: Context) {
         if (app != null) return
@@ -65,6 +75,10 @@ object PortaoGps {
      * Decide (puro, testável): devolve true quando deve perguntar. Atualiza o "armado" do lugar.
      * armadoAntes = null: ainda não se sabe (acabou de ligar) -> só arma se estiver longe.
      */
+    /** Saída (puro, testável): ligou perto do lugar ([candidato]) e o carro começou a se mexer. */
+    fun decidirSaida(candidato: Boolean, kmh: Double, re: Boolean, andouM: Double): Boolean =
+        candidato && (re || kmh >= 3 || andouM >= MOVEU)
+
     fun decidir(armadoAntes: Boolean?, distancia: Double, kmh: Double, perto: Double = PERTO): Pair<Boolean, Boolean> {
         var arm = armadoAntes ?: false
         if (distancia > LONGE) arm = true
@@ -86,6 +100,12 @@ object PortaoGps {
             Diario.anotar("portão pelo GPS: " + if (motivo == "ok") "vigiando " + COM_PORTAO.filter { Prefs.lugar(c, it)?.lat != null } else motivo)
         }
         if (motivo != "ok") return
+        if (AcordarReceiver.ligouEm != ligadaVista) {
+            // A chave foi ligada de novo sem o rádio ter fechado o app: nova partida.
+            if (ligadaVista != 0L) { armado.clear(); saida.clear() }
+            ligadaVista = AcordarReceiver.ligouEm
+        }
+        if (AcordarReceiver.desligando(c)) return
         val ruim = l.hasAccuracy() && l.accuracy > PRECISAO_PERGUNTA
         val kmh = Obd.valor("vel") ?: if (l.hasSpeed()) l.speed * 3.6 else 0.0
         for (nome in COM_PORTAO) {
@@ -94,13 +114,31 @@ object PortaoGps {
             val dist = metros(l.latitude, l.longitude, la, lo)
             // Diário: entrou no raio de 900 m e no de 300 m (uma vez por chegada), com o porquê se não for perguntar.
             val nivel = when { dist < perto(nome) -> 2; dist < FOCO -> 1; else -> 0 }
-            if (nivel == 0 && dist > LONGE) { anotado.remove(nome); acordouChegada.remove(nome); Assistente.cancelarFechar(c, "saiu de perto", nome) }
+            if (nivel == 0 && dist > LONGE) { anotado.remove(nome); acordouChegada.remove(nome); Assistente.cancelarFechar(c, "saiu de perto", nome); Assistente.cancelarPergunta(c, nome) }
             if (nivel > (anotado[nome] ?: 0)) {
                 anotado[nome] = nivel
                 Diario.anotar("portão pelo GPS: $nome a ${dist.toInt()} m, ${kmh.toInt()} km/h, precisão ${if (l.hasAccuracy()) l.accuracy.toInt() else -1} m, " +
                     "armado=${armado[nome]}" + if (ruim) " (GPS impreciso, ignorando)" else "")
             }
             if (ruim) continue
+            // Saída: primeira posição boa depois de ligar, dentro do raio do lugar = candidato a sair por esse portão.
+            if (armado[nome] == null && dist < perto(nome) && !saida.containsKey(nome)) {
+                saida[nome] = l.latitude to l.longitude
+                Diario.anotar("portão pelo GPS: ligou perto de $nome (${dist.toInt()} m): pergunta ao começar a sair")
+            }
+            if (dist > LONGE && saida.remove(nome) != null) Diario.anotar("portão pelo GPS: saiu de $nome sem perguntar")
+            saida[nome]?.let { (la0, lo0) ->
+                Obd.carroceriaAte = System.currentTimeMillis() + 60_000L   // ver a ré e a piscada do farol
+                val andou = metros(l.latitude, l.longitude, la0, lo0)
+                if (decidirSaida(true, kmh, Carroceria.estado.re == true, andou)) {
+                    saida.remove(nome)
+                    armado[nome] = false   // não pergunta de novo ao chegar enquanto não se afastar
+                    if (Portoes.precisaAcordar()) Portoes.acordar(c, "saindo de $nome")
+                    Diario.anotar("portão pelo GPS: saindo de $nome (${dist.toInt()} m, ${kmh.toInt()} km/h, ré=${Carroceria.estado.re}, andou ${andou.toInt()} m), perguntando")
+                    Assistente.perguntarPortao(c, nome, saida = true)
+                    return
+                }
+            }
             val (perguntar, arm) = decidir(armado[nome], dist, kmh, perto(nome))
             armado[nome] = arm
             // Chegando (veio de longe): fica só na carroceria para não perder a piscada do farol alto.
