@@ -589,11 +589,11 @@ class InicioActivity : Activity() {
             val b = LinearLayout(this).apply {
                 // 17/12/2026: botões na metade da altura (ícone ao lado do nome) para sobrar espaço para a S10.
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-                background = caixa(); setPadding(px(4f), px(9f), px(4f), px(9f))
+                background = caixa(); setPadding(px(4f), px(10f), px(4f), px(10f))
                 setOnClickListener { acao() }
             }
             b.addView(ImageView(this).apply { setImageDrawable(IconeDrawable(icone, neon)) }.also { iconesDock += it },
-                LinearLayout.LayoutParams(px(28f), px(28f)).apply { rightMargin = px(6f) })
+                LinearLayout.LayoutParams(px(30f), px(30f)).apply { rightMargin = px(7f) })
             val tn = txt(nome, 18f, textoClaro).apply { gravity = Gravity.CENTER; maxLines = 1 }
             b.addView(tn)
             dock.addView(b, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply {
