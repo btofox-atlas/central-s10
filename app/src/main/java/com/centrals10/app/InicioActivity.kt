@@ -46,6 +46,12 @@ import java.util.Locale
  */
 class InicioActivity : Activity() {
     private val h = Handler(Looper.getMainLooper())
+    /** Aperto do portão (assistente/GPS/farol): handler PRÓPRIO, que o onPause NÃO limpa. Com o h, uma pausa no meio
+     *  (ex.: a Central voltando para a frente depois de acordar o PPA ON, 18/12 08:43:28) cancelava o aperto e o fim,
+     *  o painel ficava aberto (transparente) e no pedido seguinte aparecia de verdade (o painel branco). */
+    private val hPortao = Handler(Looper.getMainLooper())
+    /** Como o painel estava antes do 1º pedido automático em andamento (null = nenhum em andamento). */
+    private var painelAntes: Int? = null
     private var u = 1f   // pixels por "ponto" de desenho (tela de 768 de largura = 1)
 
     private lateinit var tHora: TextView
@@ -142,7 +148,7 @@ class InicioActivity : Activity() {
         i.removeExtra(EXTRA_PORTAO)
         if (!s10) return
         // O painel precisa estar montado para o widget criar os botões, mas fica transparente (não aparece na tela).
-        val estava = painelPortoes.visibility
+        val estava = painelAntes ?: painelPortoes.visibility.also { painelAntes = it }
         painelPortoes.alpha = 0f
         abrirPortoes()
         // PPA ON fechado ou parado há muito tempo: acorda ele antes (senão o portão pode estar "offline" para ele)
@@ -150,7 +156,8 @@ class InicioActivity : Activity() {
         if (acordar) { Portoes.acordar(this, "antes de apertar o portão"); Pilulas.info(this, "Conectando o PPA ON…") }
         // Acordado há pouco (ex.: na pergunta chegando perto): espera completar os 9 s de carregamento.
         val espera = if (acordar) 9000L else maxOf(900L, Portoes.acordadoEm + 9000L - System.currentTimeMillis())
-        h.postDelayed({ apertarPortao(qual, 0) { painelPortoes.visibility = estava; painelPortoes.alpha = 1f } }, espera)
+        hPortao.removeCallbacksAndMessages(null)   // pedido novo substitui um que ainda esperava
+        hPortao.postDelayed({ apertarPortao(qual, 0) { painelPortoes.visibility = estava; painelPortoes.alpha = 1f; painelAntes = null } }, espera)
     }
 
     /** Procura no widget do PPA ON o botão com o nome do portão (ou o primeiro com "portão") e aperta. */
@@ -168,7 +175,7 @@ class InicioActivity : Activity() {
             // Logo depois de ligar o carro o PPA ON ainda está carregando ("nenhum cenário disponível"): espera até ~20 s.
             if (tentativa == 8) Voz.falar(this, "O PPA ON ainda está carregando, espere um pouco")
             if (tentativa == 8) Pilulas.info(this, "PPA ON carregando as cenas…")
-            if (tentativa < 33) { h.postDelayed({ apertarPortao(qual, tentativa + 1, fim) }, 600); return }
+            if (tentativa < 33) { hPortao.postDelayed({ apertarPortao(qual, tentativa + 1, fim) }, 600); return }
             Diario.anotar("portão pelo assistente: não achei \"$qual\" em $nomes")
             fim(); painelPortoes.visibility = View.VISIBLE
             Voz.falar(this, "Não achei o botão desse portão no painel. Toque nele na tela.")
@@ -178,7 +185,7 @@ class InicioActivity : Activity() {
         val espera = if (tentativa > 0) 2500L else 0L
         Diario.anotar("portão pelo assistente: apertando \"${textos[idx].text}\"" + if (espera > 0) " (cenas acabaram de carregar, esperando ${espera / 1000.0} s)" else "")
         val alvo = textos[idx]
-        h.postDelayed({ clicar(alvo); h.postDelayed(fim, 400) }, espera)
+        hPortao.postDelayed({ clicar(alvo); Diario.anotar("portão pelo assistente: apertou"); hPortao.postDelayed(fim, 400) }, espera)
     }
 
     /** Aperta a view (ou o primeiro pai clicável); dentro de lista/grade do widget usa o clique do item. */
@@ -332,7 +339,7 @@ class InicioActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
-    override fun onDestroy() { abertas.remove(this); super.onDestroy() }
+    override fun onDestroy() { hPortao.removeCallbacksAndMessages(null); abertas.remove(this); super.onDestroy() }
 
     override fun onResume() {
         estaNaFrente = true

@@ -80,6 +80,7 @@ object Rede {
 
     private fun conferir(c: Context, ip: String, r: JSONObject) {
         if (!Vinculo.ehMeu(c, r)) {
+            if (!Vinculo.deOutro(c, r)) throw SemRadio("O rádio respondeu com erro: ${r.optString("erro").ifBlank { "?" }}")
             evitados.add(ip); confirmados.remove(ip)
             if (Prefs.ipRadio(c) == ip) Prefs.setIpRadio(c, null)
             throw SemRadio("Respondeu um rádio de outro carro (${r.optString("carro").ifBlank { "?" }}); ignorado.")

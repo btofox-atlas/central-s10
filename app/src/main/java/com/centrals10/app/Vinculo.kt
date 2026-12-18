@@ -73,6 +73,12 @@ object Vinculo {
 
     fun ehMeu(c: Context, r: JSONObject) = ehMeu(meuCarro(c), radioDoCelular(c), r)
 
+    /** Celular (puro): a resposta diz claramente que é OUTRO rádio? (resposta sem carro = erro do rádio, não é outro.) */
+    fun deOutro(meuCarro: String, meuRadio: String?, r: JSONObject): Boolean =
+        !ehMeu(meuCarro, meuRadio, r) && (r.optString("erro") == OUTRO || r.optString("carro").isNotBlank())
+
+    fun deOutro(c: Context, r: JSONObject) = deOutro(meuCarro(c), radioDoCelular(c), r)
+
     /** Celular: primeira resposta certa de um rádio com número = esse é o rádio deste celular. */
     fun aprender(c: Context, r: JSONObject) {
         if (radioDoCelular(c) != null) return

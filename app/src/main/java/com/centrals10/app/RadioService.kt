@@ -245,7 +245,10 @@ class RadioService : Service() {
                 }
                 resposta.put("versao", BuildConfig.VERSION_NAME).put("carro", Prefs.carro(this)).put("id", Vinculo.idRadio(this))
             } catch (e: Exception) {
+                // Também com erro diz quem é: sem "carro" o celular achava que era outro rádio.
                 resposta.put("ok", false).put("erro", e.toString())
+                    .put("versao", BuildConfig.VERSION_NAME).put("carro", Prefs.carro(this)).put("id", Vinculo.idRadio(this))
+                Diario.anotar("pedido do celular deu erro (${msg.optString("tipo")}): $e")
             }
             return resposta
     }

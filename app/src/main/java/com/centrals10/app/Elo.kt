@@ -204,13 +204,15 @@ object EloCelular {
                 if (!conectar(c)) return null
                 val p = trocar(Vinculo.marcar(c, JSONObject().put("tipo", "ping")), 4000)
                 if (p != null && Vinculo.ehMeu(c, p)) { Vinculo.aprender(c, p); ok = true; break }
-                gatt?.device?.address?.let { evitados.add(it) }
+                // Só evita o aparelho se ele RESPONDEU e é de outro carro. Ping sem resposta (Bluetooth falhou) não conta:
+                // antes, uma falha marcava o próprio rádio e o celular nunca mais falava com ele (18/12/2026: destinos não chegavam).
+                if (p != null && Vinculo.deOutro(c, p)) gatt?.device?.address?.let { evitados.add(it) }
                 fechar()
             }
             if (!ok) return null
         }
         val r = trocar(Vinculo.marcar(c, JSONObject(msg.toString())), tempoMs) ?: return null
-        if (!Vinculo.ehMeu(c, r)) { gatt?.device?.address?.let { evitados.add(it) }; fechar(); return null }
+        if (!Vinculo.ehMeu(c, r)) { if (Vinculo.deOutro(c, r)) gatt?.device?.address?.let { evitados.add(it) }; fechar(); return null }
         return r
     }
 
