@@ -136,6 +136,9 @@ class RadioService : Service() {
     private fun voltarParaCentral(forcar: Boolean = false) {
         if (Prefs.modo(this) != Prefs.MODO_RADIO) return
         if (AcordarReceiver.desligando(this)) { Diario.anotar("voltar para a Central: rádio desligando, não abre"); return }
+        // Janelinha do PPA ON carregando o portão: não cobre ela (o PPA ON perdia a conexão e o portão não abria).
+        // No fim da janelinha o próprio Portoes traz a Central de volta.
+        if (Portoes.ocupado()) { Diario.anotar("voltar para a Central: PPA ON carregando, depois"); return }
         Diario.anotar("voltar para a Central: telas na frente=$telasNaFrente início=${InicioActivity.inicioPadrao(this).substringAfterLast('.')}")
         if (telasNaFrente > 0 && !forcar) return  // já tem uma tela da Central na frente
         abrirTela(Intent(this, InicioActivity::class.java))

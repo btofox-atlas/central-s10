@@ -109,9 +109,12 @@ object DiarioNuvem {
         if (cod in 300..399) {
             val dest = con.getHeaderField("Location") ?: return "sem destino ($cod)"
             con.disconnect()
+            // O Apps Script só responde o 302 DEPOIS de rodar (já gravou no Drive). Se a 2ª parte falhar (chave desligada,
+            // rede caindo), conta como entregue: antes o mesmo pedaço ia de novo no envio seguinte (diário 19/12: linhas
+            // de 08:52-08:53 repetidas às 12:17).
             val g = URL(dest).openConnection() as HttpURLConnection
             g.connectTimeout = 15_000; g.readTimeout = 30_000
-            return try { g.inputStream.bufferedReader().readText() } finally { g.disconnect() }
+            return try { g.inputStream.bufferedReader().readText() } catch (_: Exception) { "ok (sem a confirmação)" } finally { g.disconnect() }
         }
         return try {
             (if (cod < 400) con.inputStream else con.errorStream)?.bufferedReader()?.readText() ?: "código $cod"

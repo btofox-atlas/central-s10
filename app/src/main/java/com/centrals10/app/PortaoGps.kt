@@ -89,6 +89,25 @@ object PortaoGps {
         return false to arm
     }
 
+    /**
+     * Ligou o carro em casa/barracão? Pela última posição conhecida (o carro estava parado: vale mesmo antiga).
+     * Usado para abrir o PPA ON ANTES da música (pedido do usuário 21/12/2026: o portão é mais importante).
+     */
+    @android.annotation.SuppressLint("MissingPermission")
+    fun lugarAoLigar(c: Context): String? {
+        if (!Prefs.ehS10(c) || !Prefs.portaoGps(c) || Prefs.portaoWidget(c) == 0) return null
+        val lm = c.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+        val l = try {
+            listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+                .mapNotNull { p -> try { lm.getLastKnownLocation(p) } catch (_: Exception) { null } }.maxByOrNull { it.time }
+        } catch (_: Exception) { null } ?: return null
+        return COM_PORTAO.firstOrNull { nome ->
+            val d = Prefs.lugar(c, nome) ?: return@firstOrNull false
+            val la = d.lat ?: return@firstOrNull false; val lo = d.lon ?: return@firstOrNull false
+            metros(l.latitude, l.longitude, la, lo) < maxOf(raioSaida(nome), 120.0)
+        }
+    }
+
     private fun novaPosicao(l: Location) {
         val c = app ?: return
         val motivo = when {

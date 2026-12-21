@@ -98,13 +98,27 @@ object Midia {
         // mais 5 tentativas e elas rodavam em dobro/triplo (diário 14/12 17:38: três "retomar 0" no mesmo segundo).
         // Uma série por vez: enquanto a anterior não acabou, o pedido novo é ignorado.
         if (agora < serieAte) { Diario.anotar("retomar: já em andamento, pedido repetido ignorado"); return }
-        serieAte = agora + 50_000L
+        serieAte = agora + 70_000L
         val serie = ++serieAtual
+        abriuApp = false
         // 16/12/2026: começa só depois de o rádio terminar de ligar (animação de fábrica, Bluetooth, Wi-Fi) e abre o
         // app da música no máximo UMA vez. A tentativa "tecla tocar + conectar no serviço" saiu: o Spotify sempre recusava.
-        for ((n, espera) in listOf(12_000L, 20_000L, 30_000L, 40_000L).withIndex())
+        // 21/12/2026: mais duas tentativas (50 e 60 s). Diário 19/12 12:17: três "play" sem tocar e a série acabou
+        // (o PPA ON tinha sido aberto por cima do Spotify 3 s depois): ficou sem música.
+        for ((n, espera) in ESPERAS.withIndex())
             h.postDelayed({ if (serie == serieAtual) tentarRetomar(c.applicationContext, n) }, espera)
+        // 21/12/2026 (pedido do usuário): ligou em casa/barracão = PPA ON primeiro (logo), a música depois que ele carregar.
+        h.postDelayed({ if (serie == serieAtual) ppaPrimeiro(c.applicationContext) }, 3_000L)
     }
+
+    private fun ppaPrimeiro(c: Context) {
+        if (AcordarReceiver.desligando(c) || !Portoes.precisaAcordar()) return
+        val nome = PortaoGps.lugarAoLigar(c) ?: return
+        Portoes.acordar(c, "ligou em $nome: PPA ON antes da música")
+    }
+    private val ESPERAS = listOf(12_000L, 20_000L, 30_000L, 40_000L, 50_000L, 60_000L)
+    /** Quando a Central abriu o app da música (o PPA ON espera ele assentar antes de abrir a janelinha dele). */
+    @Volatile var abriuAppEm = 0L
     private var serieAte = 0L
     private var serieAtual = 0
 
@@ -117,7 +131,6 @@ object Midia {
         if (AcordarReceiver.desligando(c)) { Diario.anotar("retomar $n: rádio desligando, parou"); abriuApp = false; return }
         val (pacote, tocava) = musicaParaRetomar(c)
         if (!ligado) iniciar(c)
-        if (n == 0) abriuApp = false
         Diario.anotar("retomar $n: guardado=$pacote tocava=$tocava sessão=${controle?.packageName} tocando=$tocando")
         if (!tocava || pacote == null || tocando) {
             if (tocando && abriuApp) { abriuApp = false; voltarParaCentral?.invoke() }
@@ -125,19 +138,27 @@ object Midia {
         }
         val ctl = controle
         if (ctl != null && ctl.packageName == pacote) {
-            ctl.transportControls.play(); Diario.anotar("retomar: play pela sessão")
+            ctl.transportControls.play()
+            // A partir da 4ª vez, também a "tecla tocar" na sessão (o Spotify às vezes ignora o play logo depois de abrir).
+            if (n >= 3) try {
+                ctl.dispatchMediaButtonEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_PLAY))
+                ctl.dispatchMediaButtonEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_MEDIA_PLAY))
+            } catch (_: Exception) {}
+            Diario.anotar("retomar: play pela sessão" + if (n >= 3) " + tecla" else "")
             if (abriuApp) h.postDelayed({ abriuApp = false; voltarParaCentral?.invoke() }, 1500L)
             return
         }
-        when (n) {
-            0 -> {
+        when {
+            !abriuApp -> {
                 // O rádio fecha os apps ao desligar: abre o app da música (uma vez); quando a sessão aparecer, manda tocar e volta para a Central.
+                // 21/12/2026: o PPA ON abrindo a janelinha dele ao mesmo tempo tirava um ou outro da frente: espera a vez.
+                if (Portoes.ocupado()) { Diario.anotar("retomar $n: PPA ON carregando, abro a música na próxima"); return }
                 val i = c.packageManager.getLaunchIntentForPackage(pacote) ?: return
                 Diario.anotar("retomar: abrindo $pacote")
-                abriuApp = true
+                abriuApp = true; abriuAppEm = SystemClock.elapsedRealtime()
                 try { c.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { Diario.anotar("retomar: não abriu (${e.message})") }
             }
-            else -> if (abriuApp && n == 3) { abriuApp = false; voltarParaCentral?.invoke() }
+            n == ESPERAS.size - 1 -> { abriuApp = false; voltarParaCentral?.invoke() }
         }
     }
 

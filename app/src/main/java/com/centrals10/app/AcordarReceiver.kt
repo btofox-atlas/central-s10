@@ -42,6 +42,7 @@ class AcordarReceiver : BroadcastReceiver() {
             if (ehDesligar(a)) {
                 desligouEm = agora
                 if (a != Intent.ACTION_SCREEN_OFF) c.getSharedPreferences("chave", 0).edit().putLong("desligou", agora).apply()
+                if (a != Intent.ACTION_SCREEN_OFF) Assistente.aoDesligar(c)   // desligou com "Fechar o portão?" na tela = não fecha
             }
         }
 

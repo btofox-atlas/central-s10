@@ -26,6 +26,22 @@ import android.os.SystemClock
 object InternetBt {
     /** O rádio tem internet de verdade agora? Qualquer rede validada pelo Android conta: Wi-Fi, 4G do chip
      *  ou Bluetooth do celular (pedido do usuário 17/12/2026: não avisar "sem internet" se o 4G tem internet). */
+    /** Última vez que a rede em uso mudou (Wi-Fi <-> chip, caiu, validou). */
+    @Volatile var redeMudouEm = 0L
+
+    /**
+     * A rede acabou de mudar ou o rádio acabou de ligar (o Android ainda está conferindo a internet)?
+     * 21/12/2026 08:57: perguntou do portão 8 s depois de ligar, com o chip ainda "sem internet confirmada" e avisou
+     * "sem internet" à toa: 2 s depois o Wi-Fi validou.
+     */
+    fun aindaConferindo(): Boolean {
+        val agora = SystemClock.elapsedRealtime()
+        return agora - redeMudouEm < 15_000L || agora - AcordarReceiver.ligouEm < 30_000L
+    }
+
+    /** Com internet e sem trocar de rede nos últimos [ms] (bom momento para apertar o portão). */
+    fun firme(c: Context, ms: Long = 4_000L) = temInternet(c) && SystemClock.elapsedRealtime() - redeMudouEm > ms
+
     fun temInternet(c: Context): Boolean = try {
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         @Suppress("DEPRECATION")
@@ -125,9 +141,9 @@ object InternetBt {
                         else -> "outra"
                     }
                     val t = "$tipo, " + if (nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) "com internet" else "sem internet confirmada"
-                    if (t != ultimo) { ultimo = t; Diario.anotar("rede: $t" + if (tipo == "Wi-Fi") " · " + sinalWifi(c) else "") }
+                    if (t != ultimo) { ultimo = t; redeMudouEm = SystemClock.elapsedRealtime(); Diario.anotar("rede: $t" + if (tipo == "Wi-Fi") " · " + sinalWifi(c) else "") }
                 }
-                override fun onLost(n: Network) { ultimo = null; Diario.anotar("rede: nenhuma") }
+                override fun onLost(n: Network) { ultimo = null; redeMudouEm = SystemClock.elapsedRealtime(); Diario.anotar("rede: nenhuma") }
             })
         } catch (_: Exception) {}
         // Começa achando que não tem Wi-Fi até o Android dizer (se não houver Wi-Fi nenhum, nada chama o callback).

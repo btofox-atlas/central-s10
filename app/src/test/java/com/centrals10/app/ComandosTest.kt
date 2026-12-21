@@ -2,6 +2,7 @@ package com.centrals10.app
 
 import com.centrals10.app.Comandos.Cmd
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ComandosTest {
@@ -56,5 +57,15 @@ class ComandosTest {
         assertEquals(Cmd.Cancelar, c("cancela"))
         assertEquals(Cmd.NaoEntendi("S10"), c("S10"))
         assertEquals(Cmd.NaoEntendi("qual a capital da frança"), c("qual a capital da frança"))
+    }
+
+    @Test fun melhorOpcaoDoReconhecimento() {
+        // Pergunta do portão: a 1ª opção veio errada por causa do barulho, a 2ª é o "sim".
+        assertEquals("sim", Comandos.melhor(listOf("assim", "sim", "sino"), true))
+        assertEquals("não", Comandos.melhor(listOf("mão", "não"), true))
+        assertEquals("assim", Comandos.melhor(listOf("assim", "sino"), true))   // nenhuma serve: fica a 1ª
+        assertNull(Comandos.melhor(emptyList(), true))
+        // Comando: pega a 1ª que é um comando conhecido.
+        assertEquals("abre o portão de casa", Comandos.melhor(listOf("abre o porta de casa", "abre o portão de casa"), false))
     }
 }

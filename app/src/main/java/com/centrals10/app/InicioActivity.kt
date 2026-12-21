@@ -185,7 +185,11 @@ class InicioActivity : Activity() {
         val espera = if (tentativa > 0) 2500L else 0L
         Diario.anotar("portão pelo assistente: apertando \"${textos[idx].text}\"" + if (espera > 0) " (cenas acabaram de carregar, esperando ${espera / 1000.0} s)" else "")
         val alvo = textos[idx]
-        hPortao.postDelayed({ clicar(alvo); Diario.anotar("portão pelo assistente: apertou"); hPortao.postDelayed(fim, 400) }, espera)
+        hPortao.postDelayed({
+            clicar(alvo)
+            Diario.anotar("portão pelo assistente: apertou" + if (!InternetBt.firme(this)) " (rede ainda mudando)" else "")
+            hPortao.postDelayed(fim, 400)
+        }, espera)
     }
 
     /** Aperta a view (ou o primeiro pai clicável); dentro de lista/grade do widget usa o clique do item. */

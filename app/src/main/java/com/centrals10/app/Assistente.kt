@@ -67,6 +67,9 @@ object Assistente {
     private var pergunta: String? = null
     /** A pergunta do portão é na saída ("para sair?") e a dica mostrada com ela (com o aviso de sem internet, se for o caso). */
     private var perguntaSaida = false
+    /** A pergunta é a de FECHAR (depois de abrir), na mesma janelinha da de abrir (pedido do usuário 21/12/2026). */
+    private var perguntaFechar = false
+    private lateinit var botSim: TextView
     private var dicaPergunta = DICA_PORTAO
 
     private const val EXEMPLOS = "Exemplos: \"abre o portão\" · \"me leva para casa\" · \"tocar Legião Urbana\" · " +
@@ -176,8 +179,9 @@ object Assistente {
             background = GradientDrawable().apply { setColor(if (principal) Estilo.AZUL else Estilo.LINHA); cornerRadius = dp(c, 16f).toFloat() }
             setOnClickListener { f() }
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { rightMargin = dp(c, 8f) })
-        botP("Não", false) { Diario.anotar("portão pelo GPS: tocou Não"); fechar(c) }
+        botP("Não", false) { responderPergunta(c, "nao") }
         botP("Abrir", true) { responderPergunta(c, "sim") }
+        botSim = botoesPergunta.getChildAt(1) as TextView
 
         painel.addView(titulo)
         painel.addView(tFalado)
@@ -207,7 +211,7 @@ object Assistente {
         tFalado.textSize = 24f; tFalado.typeface = Typeface.DEFAULT; tFalado.setCompoundDrawables(null, null, null, null)
         tDica.text = EXEMPLOS; botoes.visibility = View.VISIBLE; mic.visibility = View.VISIBLE
         pergunta?.let { q ->
-            tFalado.text = textoPergunta(q, perguntaSaida); tFalado.setTextColor(Estilo.TEXTO); tFalado.textSize = 26f; tFalado.typeface = Typeface.DEFAULT_BOLD
+            tFalado.text = textoPergunta(q, perguntaSaida, perguntaFechar); tFalado.setTextColor(Estilo.TEXTO); tFalado.textSize = 26f; tFalado.typeface = Typeface.DEFAULT_BOLD
             tDica.text = dicaPergunta
             botoes.visibility = View.GONE; botoesPergunta.visibility = View.VISIBLE
         }
@@ -235,7 +239,7 @@ object Assistente {
                 if (e in ERROS_REDE && janela != null) {
                     mic.visibility = View.GONE
                     // Pergunta do portão: mantém os botões Abrir/Não (e a piscada do farol) até responder ou se afastar.
-                    if (pergunta != null) { tDica.text = "$SEM_REDE\nToque em Abrir ou pisque o farol alto 2 vezes."; return }
+                    if (pergunta != null) { tDica.text = "$SEM_REDE\nToque em ${if (perguntaFechar) "Fechar" else "Abrir"} ou pisque o farol alto 2 vezes."; return }
                     // Antes, aberto pelo farol, fechava calado e parecia que o assistente não funcionava.
                     naoEntendi(c, SEM_REDE)
                     if (porFarol) h.postDelayed({ if (rec == null) fechar(c) }, 5000L)   // não fecha se tocou "Falar de novo"
@@ -245,7 +249,9 @@ object Assistente {
             }
             override fun onResults(b: Bundle?) {
                 if (rec !== r) return
-                rec = null; voltarMusica(c); entendeu(c, b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
+                rec = null; voltarMusica(c)
+                val opcoes = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                entendeu(c, Comandos.melhor(opcoes, pergunta != null))
             }
             override fun onPartialResults(b: Bundle?) {
                 if (rec !== r) return
@@ -257,7 +263,11 @@ object Assistente {
         r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true))
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            // Dá um pouco mais de tempo antes de achar que a pessoa parou de falar (barulho do motor).
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L))
     }
 
     private fun entendeu(c: Context, frase: String?) {
@@ -273,6 +283,8 @@ object Assistente {
     }
 
     private var disse = ""
+    /** Quantas vezes a pergunta do portão já ouviu de novo sozinha. */
+    private var reouvir = 0
 
     /** Mostra a resposta GRANDE no lugar da frase (cor = deu certo ou não), toca um bipe e fala (se o rádio tiver voz). */
     private fun mostrarResposta(c: Context, resposta: String, ok: Boolean) {
@@ -422,8 +434,11 @@ object Assistente {
     /** O PPA ON manda o comando pela nuvem: sem internet no rádio o portão não recebe (chegada em casa 16/12 19:43). */
     private const val SEM_INTERNET_PORTAO = "Sem internet no rádio: o portão pode não responder. Se não mexer, use o controle."
 
-    private fun textoPergunta(q: String, saida: Boolean = false) =
-        "Abrir o portão " + when (q) { "casa" -> "de casa"; "barracao" -> "do barracão"; else -> q } + (if (saida) " para sair?" else "?")
+    private const val DICA_FECHAR = "Diga \"sim\" ou pisque o farol alto 2 vezes para fechar. \"Não\", desligar o carro ou se afastar: não fecha."
+
+    private fun textoPergunta(q: String, saida: Boolean = false, fechar: Boolean = false) =
+        (if (fechar) "Fechar o portão " else "Abrir o portão ") + when (q) { "casa" -> "de casa"; "barracao" -> "do barracão"; else -> q } +
+            (if (saida && !fechar) " para sair?" else "?")
 
     /**
      * PortaoGps chegou perto de casa/barracão: abre a janela perguntando, fala a pergunta e ouve.
@@ -443,7 +458,12 @@ object Assistente {
         if (janela == null) return@post
         pergunta = qual
         perguntaSaida = saida
-        val semInternet = !InternetBt.temInternet(app)
+        perguntaFechar = false
+        botSim.text = "Abrir"
+        reouvir = 0
+        Diario.anotar("portão pelo GPS: perguntando abrir ${nomePortao(qual)}" + (if (saida) " (saída)" else "") + " · " + estadoCarroceria())
+        // Rede ainda sendo conferida (acabou de ligar/trocar): não avisa à toa (21/12 08:57).
+        val semInternet = !InternetBt.temInternet(app) && !InternetBt.aindaConferindo()
         if (semInternet) Diario.anotar("portão pelo GPS: perguntando SEM internet (avisado)")
         tFalado.text = textoPergunta(qual, saida); tFalado.setTextColor(Estilo.TEXTO); tFalado.textSize = 26f; tFalado.typeface = Typeface.DEFAULT_BOLD
         dicaPergunta = if (semInternet) "⚠ $SEM_INTERNET_PORTAO\n$DICA_PORTAO" else DICA_PORTAO
@@ -459,7 +479,7 @@ object Assistente {
     /** PortaoGps: o carro se afastou mais de 200 m do lugar sem responder: tira a pergunta. */
     fun cancelarPergunta(c: Context, qual: String) = h.post {
         Pilulas.tirarGrupo(c, GRUPO_PERGUNTA)
-        if (pergunta != qual || janela == null) return@post
+        if (pergunta != qual || janela == null || perguntaFechar) return@post
         Diario.anotar("portão pelo GPS: sem resposta, saiu de perto de $qual")
         fechar(c.applicationContext)
     }
@@ -470,16 +490,26 @@ object Assistente {
         if (!Comandos.ehSim(frase) && !nao) {
             // Silêncio ou fala que não deu para entender: continua perguntando (farol 2x ou botões) até se afastar.
             rec?.destroy(); rec = null
-            Diario.anotar("portão pelo GPS: não entendi \"${frase ?: ""}\", continuo esperando")
-            tFalado.text = textoPergunta(q, perguntaSaida); tDica.text = "$dicaPergunta\nNão ouvi. Pisque o farol alto 2 vezes ou toque em Abrir."
+            Diario.anotar("portão pelo GPS: não entendi \"${frase ?: ""}\", continuo esperando" + if (reouvir < 2) " (ouvindo de novo)" else "")
+            tFalado.text = textoPergunta(q, perguntaSaida, perguntaFechar)
+            tDica.text = "$dicaPergunta\nNão ouvi. Pisque o farol alto 2 vezes ou toque em ${if (perguntaFechar) "Fechar" else "Abrir"}."
+            // 21/12/2026: antes parava de ouvir depois da 1ª vez. Agora ouve de novo até 2 vezes (bipe curto antes).
+            if (reouvir < 2) {
+                reouvir++
+                h.postDelayed({ if (pergunta == q && janela != null && rec == null) { bipe(true); h.postDelayed({ if (pergunta == q && janela != null && rec == null) ouvir(c) }, 400L) } }, 700L)
+            }
             return
         }
-        pergunta = null
+        val eraFechar = perguntaFechar
+        pergunta = null; perguntaFechar = false
         rec?.destroy(); rec = null
         botoesPergunta.visibility = View.GONE
-        Diario.anotar("portão pelo GPS: resposta \"${frase ?: ""}\"")
+        Diario.anotar("portão pelo GPS: resposta \"${frase ?: ""}\"" + if (eraFechar) " (fechar)" else "")
+        disse = if (frase == "sim" || frase == "nao") "" else frase ?: ""
         when {
-            Comandos.ehSim(frase) -> { disse = if (frase == "sim") "" else frase ?: ""; executarPortao(c, q); esperarFechar(c, q) }
+            eraFechar && Comandos.ehSim(frase) -> { fecharPortao(c); feito(c, "Fechando o ${nomePortao(q)}") }
+            eraFechar -> { cancelarFechar(c, "respondeu não"); feito(c, "Tudo bem, não fechei", 1500) }
+            Comandos.ehSim(frase) -> { executarPortao(c, q); esperarFechar(c, q) }
             else -> feito(c, "Tudo bem, não abri", 1500)
         }
     }
@@ -509,16 +539,54 @@ object Assistente {
         hFechar.removeCallbacksAndMessages(null)
         fecharQual = qual; abertoEm = System.currentTimeMillis()
         Diario.anotar("portão: aberto, esperando para fechar o ${nomePortao(qual)} (farol 2x)")
-        hFechar.postDelayed({
-            if (fecharQual != qual) return@postDelayed
-            val semInternet = !InternetBt.temInternet(app)
-            Pilulas.mostrar(app, Pilulas.Aviso("Fechar o ${nomePortao(qual)}?",
-                if (semInternet) "Sem internet: pode não fechar. Pisque o farol alto 2 vezes" else "Pisque o farol alto 2 vezes",
-                if (semInternet) Pilulas.Nivel.ATENCAO else Pilulas.Nivel.OK, icone = "casa",
-                fixo = true, grupo = GRUPO_FECHAR,
-                acoes = listOf(Pilulas.Acao("Não") { cancelarFechar(app, "tocou Não") }, Pilulas.Acao("Fechar", true) { fecharPortao(app) })))
-            Voz.falar(app, "Quer fechar o portão? Pisque o farol duas vezes.")
-        }, FECHAR_ESPERA_MS)
+        hFechar.postDelayed({ perguntarFechar(app, qual) }, FECHAR_ESPERA_MS)
+    }
+
+    /** Pergunta de fechar na mesma janelinha da de abrir: Fechar / Não, voz e farol alto 2x. Fica até responder, desligar o carro ou se afastar. */
+    private fun perguntarFechar(app: Context, qual: String) {
+        if (fecharQual != qual) return
+        // Janela ainda ocupada (resposta do "abrir" ou o assistente em uso): tenta de novo daqui a pouco.
+        if (janela != null) { hFechar.postDelayed({ perguntarFechar(app, qual) }, 2000L); return }
+        val semInternet = !InternetBt.temInternet(app) && !InternetBt.aindaConferindo()
+        if (Ditado.temMicrofone(app) && SpeechRecognizer.isRecognitionAvailable(app)) {
+            Ditado.fechar(app)
+            montar(app)
+        }
+        if (janela == null) { pilulaFechar(app, qual, semInternet); return }
+        pergunta = qual; perguntaSaida = false; perguntaFechar = true; reouvir = 0
+        botSim.text = "Fechar"
+        Diario.anotar("portão: perguntando fechar o ${nomePortao(qual)} · " + estadoCarroceria())
+        tFalado.text = textoPergunta(qual, fechar = true); tFalado.setTextColor(Estilo.TEXTO); tFalado.textSize = 26f; tFalado.typeface = Typeface.DEFAULT_BOLD
+        dicaPergunta = if (semInternet) "⚠ Sem internet: pode não fechar.\n$DICA_FECHAR" else DICA_FECHAR
+        tDica.text = dicaPergunta
+        if (semInternet) tDica.setTextColor(Estilo.AMBAR)
+        mic.visibility = View.GONE; botoes.visibility = View.GONE; botoesPergunta.visibility = View.VISIBLE
+        bipe(true)
+        Voz.falar(app, textoPergunta(qual, fechar = true)) { if (pergunta == qual && perguntaFechar && janela != null && rec == null) ouvir(app) }
+    }
+
+    /** Sem microfone/reconhecimento: a pergunta de fechar vai como pílula (como antes). */
+    private fun pilulaFechar(app: Context, qual: String, semInternet: Boolean) {
+        Pilulas.mostrar(app, Pilulas.Aviso("Fechar o ${nomePortao(qual)}?",
+            if (semInternet) "Sem internet: pode não fechar. Pisque o farol alto 2 vezes" else "Pisque o farol alto 2 vezes",
+            if (semInternet) Pilulas.Nivel.ATENCAO else Pilulas.Nivel.OK, icone = "casa",
+            fixo = true, grupo = GRUPO_FECHAR,
+            acoes = listOf(Pilulas.Acao("Não") { cancelarFechar(app, "tocou Não") }, Pilulas.Acao("Fechar", true) { fecharPortao(app) })))
+        Voz.falar(app, "Quer fechar o portão? Pisque o farol duas vezes.")
+    }
+
+    /** O que a Central sabe da rede da carroceria na hora da pergunta (para entender piscadas do farol perdidas). */
+    private fun estadoCarroceria(): String {
+        val t = Carroceria.estado.atualizado
+        val car = if (t == 0L) "carroceria: sem leitura ainda" else "carroceria: última leitura há ${(System.currentTimeMillis() - t) / 1000} s"
+        return (if (Obd.conectado) "vLinker conectado" else "vLinker DESCONECTADO") + ", " + car
+    }
+
+    /** Desligou a chave: pergunta de fechar = "não" (pedido do usuário 21/12/2026). */
+    fun aoDesligar(c: Context) = h.post {
+        val app = c.applicationContext
+        if (fecharQual != null) cancelarFechar(app, "desligou o carro")
+        if (pergunta != null && janela != null) { Diario.anotar("portão: pergunta fechada (desligou o carro)"); fechar(app) }
     }
 
     /** Saiu de perto (PortaoGps) ou respondeu "não": para de perguntar. */
@@ -529,6 +597,8 @@ object Assistente {
         hFechar.removeCallbacksAndMessages(null)
         Pilulas.tirarGrupo(c, GRUPO_FECHAR)
         Diario.anotar("portão: não vai fechar o ${nomePortao(q)} ($motivo)")
+        // A janelinha "Fechar o portão?" ainda aberta (saiu de perto ou desligou): tira.
+        h.post { if (perguntaFechar && janela != null) fechar(c.applicationContext) }
     }
 
     private fun fecharPortao(c: Context) {
@@ -538,14 +608,14 @@ object Assistente {
         hFechar.removeCallbacksAndMessages(null)
         Pilulas.tirarGrupo(app, GRUPO_FECHAR)
         Diario.anotar("portão: fechando o ${nomePortao(q)}")
-        Pilulas.info(app, "Fechando o ${nomePortao(q)}")
+        if (janela == null) Pilulas.info(app, "Fechando o ${nomePortao(q)}")
         avisarSemInternet(app)
         tela(app, InicioActivity::class.java) { putExtra(InicioActivity.EXTRA_PORTAO, q) }
     }
 
     /** Apertou o portão sem internet: avisa na tela que talvez não tenha ido (o PPA ON precisa da nuvem). */
     private fun avisarSemInternet(c: Context) {
-        if (InternetBt.temInternet(c)) return
+        if (InternetBt.temInternet(c) || InternetBt.aindaConferindo()) return
         Diario.anotar("portão: apertado SEM internet no rádio (pode não ter ido)")
         Pilulas.mostrar(c, Pilulas.Aviso("Sem internet no rádio", "O portão pode não ter recebido. Se não mexer, use o controle.",
             Pilulas.Nivel.ATENCAO, icone = "alerta", grupo = "portao_sem_internet", segundos = 20))
@@ -559,6 +629,9 @@ object Assistente {
 
     fun fechar(c: Context) {
         h.removeCallbacksAndMessages(null)
+        // Tocou fora da janelinha "Fechar o portão?" = não fechar.
+        if (perguntaFechar && fecharQual != null) { perguntaFechar = false; cancelarFechar(c, "fechou a pergunta") }
+        perguntaFechar = false
         pergunta = null
         porFarol = false
         rec?.destroy(); rec = null
@@ -570,7 +643,8 @@ object Assistente {
     private fun abaixarMusica(c: Context) {
         if (Build.VERSION.SDK_INT < 26 || foco != null) return
         val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        foco = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        // 21/12/2026: PAUSA a música enquanto ouve (antes só abaixava): com o motor ligado, música + motor atrapalhavam.
+        foco = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).build()).build()
         try { am.requestAudioFocus(foco!!) } catch (_: Exception) {}
     }

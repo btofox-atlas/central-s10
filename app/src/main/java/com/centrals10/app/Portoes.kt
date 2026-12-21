@@ -15,6 +15,8 @@ object Portoes {
     /** Depois disso o PPA ON pode ter voltado a marcar o portão como offline: acorda de novo antes de apertar. */
     const val VALE_MS = 3 * 60_000L
     fun precisaAcordar() = System.currentTimeMillis() - acordadoEm > VALE_MS
+    /** A janelinha do PPA ON está aberta carregando (a música espera para abrir o app dela). */
+    fun ocupado() = System.currentTimeMillis() - acordadoEm in 0..14_000L
 
     /**
      * Abre o PPA ON para ele carregar e reconectar os portões (14/12/2026: depois de ligar a chave ele marcava o barracão
@@ -29,7 +31,17 @@ object Portoes {
         val pkg = pacotePpa(app) ?: return
         val i = app.packageManager.getLaunchIntentForPackage(pkg)
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION) ?: return
-        acordadoEm = System.currentTimeMillis()
+        // 21/12/2026: ao ligar perto de casa/barracão a Central abria o Spotify e o PPA ON no mesmo segundo e um tirava o
+        // outro da frente (diário 21/12 08:57 e 09:23: PPA ON foi para trás 5 s depois; 19/12 12:17: o Spotify não tocou).
+        // Se a música acabou de ser aberta, espera ela assentar (até 6 s) antes de abrir a janelinha.
+        val atraso = (Midia.abriuAppEm + 6_000L - android.os.SystemClock.elapsedRealtime()).coerceIn(0L, 6_000L)
+        acordadoEm = System.currentTimeMillis() + atraso
+        if (atraso > 0) { Diario.anotar("portão: música abrindo, PPA ON em ${atraso / 1000} s"); h.postDelayed({ abrirPpa(app, i, motivo, segundos) }, atraso) }
+        else abrirPpa(app, i, motivo, segundos)
+    }
+
+    private fun abrirPpa(app: Context, i: Intent, motivo: String, segundos: Long) {
+        if (AcordarReceiver.desligando(app)) return
         val m = app.resources.displayMetrics
         val flutuante = Prefs.ehS10(app) && TelaDividida.flutuantePossivel(app)
         val o = ActivityOptions.makeBasic()

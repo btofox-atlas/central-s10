@@ -103,6 +103,18 @@ object Comandos {
     /** "1 psi = 6,895 kPa" */
     fun psi(kpa: Int) = Math.round(kpa / 6.895).toInt()
 
+    /**
+     * O reconhecimento devolve várias opções do que ouviu (a 1ª é a mais provável). Com o barulho do motor a 1ª às vezes
+     * sai errada e a certa vem em 2º/3º: pega a primeira que faz sentido (sim/não na pergunta do portão; um comando conhecido).
+     */
+    fun melhor(opcoes: List<String>, pergunta: Boolean): String? {
+        val boas = opcoes.filter { it.isNotBlank() }
+        if (boas.isEmpty()) return null
+        val achou = if (pergunta) boas.firstOrNull { ehSim(it) || Regex("\\b(nao|cancela|deixa)\\b").containsMatchIn(simples(it)) }
+                    else boas.firstOrNull { interpretar(it) !is Cmd.NaoEntendi }
+        return achou ?: boas.first()
+    }
+
     /** Respostas que valem como "sim" para a pergunta do portão ("não" ganha: "não abre" = não). */
     fun ehSim(t: String?): Boolean {
         val s = Comandos.simples(t ?: return false)
