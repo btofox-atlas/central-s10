@@ -47,6 +47,8 @@ class RadioService : Service() {
         Midia.iniciar(this)
         Midia.voltarParaCentral = { voltarParaCentral(forcar = true) }
         Midia.retomar(this)
+        // 22/12/2026: a voz fica pronta já ao abrir (sem tela: não cobre o PPA ON). Desligando a chave não liga.
+        if (!AcordarReceiver.desligando(this)) Voz.aquecer(this)
         // O rádio "dorme" quando desliga a chave: ao acordar, a tela liga de novo.
         try { registerReceiver(acordou, android.content.IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SHUTDOWN)

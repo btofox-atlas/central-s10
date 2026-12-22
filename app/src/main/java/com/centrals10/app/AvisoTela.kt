@@ -13,7 +13,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -33,8 +32,6 @@ object AvisoTela {
     private const val CANAL_AVISOS = "avisos"
     private val principal = Handler(Looper.getMainLooper())
     private var vista: View? = null
-    private var tts: TextToSpeech? = null
-    private var ttsPronto = false
     private var proximoId = 100
     /** Tela inicial em "modo Waze": recebe o aviso na faixa embaixo do Waze (devolve true = já mostrou). */
     @Volatile var faixa: ((JSONObject, Mensagens.Msg?) -> Boolean)? = null
@@ -180,17 +177,6 @@ object AvisoTela {
         if (proximoId > 150) proximoId = 100
     }
 
-    private fun falar(c: Context, frase: String) {
-        val t = tts
-        if (t != null && ttsPronto) { t.speak(frase, TextToSpeech.QUEUE_ADD, Voz.parametros(c), "aviso"); return }
-        if (t == null) {
-            tts = TextToSpeech(c.applicationContext) { status ->
-                ttsPronto = status == TextToSpeech.SUCCESS
-                if (ttsPronto) {
-                    tts?.language = Locale("pt", "BR")
-                    tts?.speak(frase, TextToSpeech.QUEUE_ADD, Voz.parametros(c), "aviso")
-                }
-            }
-        }
-    }
+    /** 22/12/2026: usa a voz única do app (já ligada ao abrir a Central e sempre a voz instalada no rádio). */
+    private fun falar(c: Context, frase: String) = Voz.falar(c, frase)
 }

@@ -96,20 +96,49 @@ object PortaoGps {
     @android.annotation.SuppressLint("MissingPermission")
     fun lugarAoLigar(c: Context): String? {
         if (!Prefs.ehS10(c) || !Prefs.portaoGps(c) || Prefs.portaoWidget(c) == 0) return null
-        val lm = c.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
-        val l = try {
-            listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-                .mapNotNull { p -> try { lm.getLastKnownLocation(p) } catch (_: Exception) { null } }.maxByOrNull { it.time }
-        } catch (_: Exception) { null } ?: return null
+        // 1º a posição que a Central guardou (o rádio fica parado desligado: ela continua valendo); senão a do Android.
+        val pos = posicaoGuardada(c) ?: run {
+            val lm = c.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+            try {
+                listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+                    .mapNotNull { p -> try { lm.getLastKnownLocation(p) } catch (_: Exception) { null } }.maxByOrNull { it.time }
+            } catch (_: Exception) { null }?.let { it.latitude to it.longitude }
+        }
+        if (pos == null) { Diario.anotar("portão: ao ligar, sem posição guardada"); return null }
         return COM_PORTAO.firstOrNull { nome ->
             val d = Prefs.lugar(c, nome) ?: return@firstOrNull false
             val la = d.lat ?: return@firstOrNull false; val lo = d.lon ?: return@firstOrNull false
-            metros(l.latitude, l.longitude, la, lo) < maxOf(raioSaida(nome), 120.0)
+            metros(pos.first, pos.second, la, lo) < maxOf(raioSaida(nome), 120.0)
         }
+    }
+
+    private var guardadaEm = 0L
+
+    /**
+     * Guarda a última posição boa (22/12/2026): ao ligar, o GPS leva 7-40 s para achar a posição e o Android do rádio
+     * não tem a última posição depois que reinicia. Com ela guardada, ligar em casa/barracão já abre o PPA ON na hora.
+     */
+    private fun guardarPosicao(c: Context, l: Location) {
+        if (l.hasAccuracy() && l.accuracy > 50f) return
+        val agora = android.os.SystemClock.elapsedRealtime()
+        if (agora - guardadaEm < 20_000L && guardadaEm != 0L) return
+        guardadaEm = agora
+        c.getSharedPreferences("gps", 0).edit()
+            .putString("lat", l.latitude.toString()).putString("lon", l.longitude.toString())
+            .putLong("hora", System.currentTimeMillis()).apply()
+    }
+
+    /** Última posição guardada (lat, lon), ou null. */
+    fun posicaoGuardada(c: Context): Pair<Double, Double>? {
+        val p = c.getSharedPreferences("gps", 0)
+        val la = p.getString("lat", null)?.toDoubleOrNull() ?: return null
+        val lo = p.getString("lon", null)?.toDoubleOrNull() ?: return null
+        return la to lo
     }
 
     private fun novaPosicao(l: Location) {
         val c = app ?: return
+        guardarPosicao(c, l)
         val motivo = when {
             !Prefs.ehS10(c) -> "não é a S10"
             !Prefs.portaoGps(c) -> "desligado nos ajustes"
