@@ -501,6 +501,7 @@ object Assistente {
             return
         }
         val eraFechar = perguntaFechar
+        Voz.calar()   // respondeu: não fala mais a pergunta que ainda estava na fila (22/12 10:28)
         pergunta = null; perguntaFechar = false
         rec?.destroy(); rec = null
         botoesPergunta.visibility = View.GONE
@@ -632,6 +633,7 @@ object Assistente {
         // Tocou fora da janelinha "Fechar o portão?" = não fechar.
         if (perguntaFechar && fecharQual != null) { perguntaFechar = false; cancelarFechar(c, "fechou a pergunta") }
         perguntaFechar = false
+        if (pergunta != null) Voz.calar()   // fechou a pergunta sem responder: corta a fala que ficou para trás
         pergunta = null
         porFarol = false
         rec?.destroy(); rec = null

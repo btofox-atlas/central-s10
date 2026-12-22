@@ -71,9 +71,13 @@ object Voz {
                             val ms = android.os.SystemClock.elapsedRealtime() - t0
                             Diario.anotar("voz: começou em ${"%.1f".format(ms / 1000.0).replace('.', ',')} s \"${f.take(40)}\"")
                         }
-                        override fun onDone(id: String?) { id?.let { k -> synchronized(pedidoEm) { pedidoEm.remove(k) }; h.post { depois.remove(k)?.invoke() } } }
+                        override fun onDone(id: String?) {
+                            if (id == AQUECER) { Diario.anotar("voz: aquecida em ${"%.1f".format((android.os.SystemClock.elapsedRealtime() - ligadoEm) / 1000.0).replace('.', ',')} s"); return }
+                            id?.let { k -> synchronized(pedidoEm) { pedidoEm.remove(k) }; h.post { depois.remove(k)?.invoke() } }
+                        }
                         @Deprecated("") override fun onError(id: String?) { onDone(id) }
                     })
+                    if (fila.isEmpty()) aquecerModelo()
                     fila.forEach { dizer(it.first, it.second, it.third) }; fila.clear()
                 }
             }
@@ -105,4 +109,17 @@ object Voz {
     }
 
     fun calar() = h.post { tts?.stop(); depois.clear() }
+
+    private const val AQUECER = "aquecer"
+    /**
+     * 22/12/2026: mesmo com a voz pronta, a 1ª frase depois de ligar começou 10 s depois (o modelo da voz só carrega na
+     * 1ª fala, junto com o PPA ON e o Spotify abrindo). Gera uma palavra para um arquivo, SEM tocar som, para carregar antes.
+     */
+    private fun aquecerModelo() {
+        val c = app ?: return
+        try {
+            val f = java.io.File(c.cacheDir, "voz-aquecer.wav")
+            tts?.synthesizeToFile("Olá", android.os.Bundle(), f, AQUECER)
+        } catch (_: Exception) {}
+    }
 }
