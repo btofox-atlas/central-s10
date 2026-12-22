@@ -17,6 +17,13 @@ class FiltroChamadas : CallScreeningService() {
     override fun onScreenCall(d: Call.Details) {
         val chegando = Build.VERSION.SDK_INT < 29 || d.callDirection == Call.Details.DIRECTION_INCOMING
         if (!chegando) { respondToCall(d, CallResponse.Builder().build()); return }
+        val num = d.handle?.schemeSpecificPart ?: ""
+        if (Chamada.permitido(num, Prefs.numerosLigar(this))) {
+            respondToCall(d, CallResponse.Builder().build())   // deixa tocar
+            Diario.anotar("ligação no chip do rádio: número permitido, deixando tocar")
+            Chamada.chegando(this, num)
+            return
+        }
         respondToCall(d, CallResponse.Builder()
             .setDisallowCall(true).setRejectCall(true)
             .setSkipNotification(true).setSkipCallLog(false).build())

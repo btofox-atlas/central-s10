@@ -90,6 +90,7 @@ object Icones {
         "baixar" to listOf(p("M12 4v11M7 10l5 5 5-5M5 20h14")),
         "bluetooth" to listOf(p("M7 7l10 10-5 4V3l5 4-10 10")),
         "info" to listOf(circ(12f, 12f, 9f), p("M12 11v6M12 7.5v.5")),
+        "telefone" to listOf(p("M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2")),
         // clima
         "sol" to listOf(circ(12f, 12f, 4f), p("M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4")),
         "lua" to listOf(p("M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z")),

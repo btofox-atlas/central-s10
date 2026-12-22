@@ -163,6 +163,9 @@ object Prefs {
     fun setDiarioUsosDesde(c: Context, v: Long) = sp(c).edit().putLong("diario_usos_desde", v).apply()
     fun netBtAparelho(c: Context): String? = sp(c).getString("net_bt_aparelho", null)
     fun setNetBtAparelho(c: Context, v: String?) = sp(c).edit().putString("net_bt_aparelho", v).apply()
+    /** Números que podem ligar no chip do rádio (só no aparelho, nunca no código). Separados por vírgula. */
+    fun numerosLigar(c: Context): String = sp(c).getString("numeros_ligar", "") ?: ""
+    fun setNumerosLigar(c: Context, v: String) = sp(c).edit().putString("numeros_ligar", v).apply()
     fun continuarMusica(c: Context): Boolean = sp(c).getBoolean("continuar_musica", true)
     /** Volume da música (Android) ao ligar o carro; 0 = não mexer. Pedido do usuário 22/12/2026: 10 (o rádio voltava para 15). */
     fun volumeLigar(c: Context): Int = sp(c).getInt("volume_ligar", 10)
