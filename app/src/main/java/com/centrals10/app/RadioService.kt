@@ -128,6 +128,8 @@ class RadioService : Service() {
             if (i.action?.endsWith("ACC_OFF") == true || i.action?.endsWith("DO_SHUTDOWN") == true) { DiarioNuvem.enviarJa(); Localizar.aoDesligar() }
             AcordarReceiver.marcar(c, i.action)
             if (i.action != Intent.ACTION_SCREEN_ON && !AcordarReceiver.ehLigar(i.action)) return
+            // 22/12/2026: a voz fica pronta também ao acordar (a Central às vezes já estava aberta e não preparava). Sem tela.
+            if (i.action == Intent.ACTION_SCREEN_ON && !AcordarReceiver.desligando(c)) Voz.aquecer(c, renovar = true)
             Midia.retomar(c)
             // O sistema do rádio abre a tela de fábrica ao acordar (e mostra "defina a inicialização padrão"),
             // mesmo com a Central escolhida como Início. Então a Central volta para a frente sozinha.

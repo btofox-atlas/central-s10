@@ -34,8 +34,14 @@ object Voz {
      * Liga o motor de fala logo que a Central abre (22/12/2026: a 1ª frase de cada viagem saía bem atrasada porque o
      * rádio fecha os apps ao desligar e a voz só era ligada na hora de falar). Não abre tela nenhuma: não atrapalha o PPA ON.
      */
-    fun aquecer(c: Context) = h.post {
+    fun aquecer(c: Context, renovar: Boolean = false) = h.post {
         app = c.applicationContext
+        // Ao acordar (renovar): o rádio fecha o motor de fala ao desligar a chave mesmo com a Central viva
+        // (22/12 11:11: voz ligou só na hora da pergunta, 15 s). Recria já, se não estiver falando nada.
+        if (renovar && tts != null && fila.isEmpty() && depois.isEmpty()) {
+            try { tts?.shutdown() } catch (_: Exception) {}
+            tts = null; pronto = false
+        }
         if (tts == null) { ligadoEm = android.os.SystemClock.elapsedRealtime(); criar(c.applicationContext) }
     }
     private var ligadoEm = 0L

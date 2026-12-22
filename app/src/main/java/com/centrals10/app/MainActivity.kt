@@ -436,6 +436,18 @@ class MainActivity : Activity() {
         }
         val instalar = Atualizador.podeInstalar(this)
         botao((if (instalar) "✓ " else "") + "Deixar o app se atualizar") { startActivity(Atualizador.telaPermissao(this)) }
+
+        // 22/12/2026: o chip do rádio é só para a internet; ligações que chegam nele são recusadas em silêncio.
+        secao("Ligações no chip do rádio")
+        val filtro = FiltroChamadas.ativo(this)
+        botao(if (filtro) "✓ Recusando ligações do chip (tocar para mudar)" else "Recusar ligações do chip") {
+            val i = if (filtro) null else FiltroChamadas.pedido(this)
+            if (i != null) try { startActivityForResult(i, PEDIDO_FILTRO) } catch (_: Exception) { texto("Este rádio não deixou.") }
+            else try { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) } catch (_: Exception) {}
+        }
+        texto(if (filtro) "Toda ligação que chega no chip é recusada sem tocar. As do celular pelo Bluetooth continuam normais." +
+                " Para desligar: Apps padrão > App de identificação de chamadas > Nenhum."
+              else "O rádio vai perguntar se a Central pode ser o app de identificação de chamadas: toque em permitir.")
     }
 
     private fun textoGpsRadio(): String = when {
@@ -696,6 +708,7 @@ class MainActivity : Activity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == PEDIDO_FILTRO) { Diario.anotar("filtro de chamadas: " + if (FiltroChamadas.ativo(this)) "ligado" else "não autorizado"); montar(); return }
         if (!Fala.resultado(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data)
     }
 
@@ -1050,6 +1063,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val EXTRA_AJUSTES = "ajustes"
+        private const val PEDIDO_FILTRO = 4790
         const val EXTRA_ABRIR_ULTIMO = "abrir_ultimo"
         const val EXTRA_DESTINO = "destino"
     }
