@@ -164,6 +164,9 @@ object Prefs {
     fun netBtAparelho(c: Context): String? = sp(c).getString("net_bt_aparelho", null)
     fun setNetBtAparelho(c: Context, v: String?) = sp(c).edit().putString("net_bt_aparelho", v).apply()
     fun continuarMusica(c: Context): Boolean = sp(c).getBoolean("continuar_musica", true)
+    /** Volume da música (Android) ao ligar o carro; 0 = não mexer. Pedido do usuário 22/12/2026: 10 (o rádio voltava para 15). */
+    fun volumeLigar(c: Context): Int = sp(c).getInt("volume_ligar", 10)
+    fun setVolumeLigar(c: Context, v: Int) = sp(c).edit().putInt("volume_ligar", v.coerceIn(0, 40)).apply()
     fun setContinuarMusica(c: Context, v: Boolean) = sp(c).edit().putBoolean("continuar_musica", v).apply()
     /** Rádio: estava tocando ao desligar? (app da música e se tocava) */
     fun musicaAoDesligar(c: Context): Pair<String?, Boolean> = sp(c).getString("musica_app", null) to sp(c).getBoolean("musica_tocava", false)

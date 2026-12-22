@@ -48,7 +48,7 @@ class RadioService : Service() {
         Midia.voltarParaCentral = { voltarParaCentral(forcar = true) }
         Midia.retomar(this)
         // 22/12/2026: a voz fica pronta já ao abrir (sem tela: não cobre o PPA ON). Desligando a chave não liga.
-        if (!AcordarReceiver.desligando(this)) Voz.aquecer(this)
+        if (!AcordarReceiver.desligando(this)) { Voz.aquecer(this); Midia.volumeAoLigar(this) }
         // O rádio "dorme" quando desliga a chave: ao acordar, a tela liga de novo.
         try { registerReceiver(acordou, android.content.IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SHUTDOWN)
@@ -129,7 +129,7 @@ class RadioService : Service() {
             AcordarReceiver.marcar(c, i.action)
             if (i.action != Intent.ACTION_SCREEN_ON && !AcordarReceiver.ehLigar(i.action)) return
             // 22/12/2026: a voz fica pronta também ao acordar (a Central às vezes já estava aberta e não preparava). Sem tela.
-            if (i.action == Intent.ACTION_SCREEN_ON && !AcordarReceiver.desligando(c)) Voz.aquecer(c, renovar = true)
+            if (i.action == Intent.ACTION_SCREEN_ON && !AcordarReceiver.desligando(c)) { Voz.aquecer(c, renovar = true); Midia.volumeAoLigar(c) }
             Midia.retomar(c)
             // O sistema do rádio abre a tela de fábrica ao acordar (e mostra "defina a inicialização padrão"),
             // mesmo com a Central escolhida como Início. Então a Central volta para a frente sozinha.

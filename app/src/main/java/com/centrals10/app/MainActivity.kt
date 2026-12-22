@@ -413,6 +413,14 @@ class MainActivity : Activity() {
         botao("Continuar a música ao ligar o carro: " + if (continuar) "SIM" else "NÃO") {
             Prefs.setContinuarMusica(this, !continuar); montar()
         }
+        val volLigar = Prefs.volumeLigar(this)
+        val volMax = (getSystemService(AUDIO_SERVICE) as android.media.AudioManager).getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+        texto("Volume da música ao ligar o carro: " + if (volLigar <= 0) "não mexer" else "${volLigar.coerceAtMost(volMax)} de $volMax")
+        linha(
+            botaoPequeno("−") { Prefs.setVolumeLigar(this, (volLigar.coerceAtMost(volMax) - 1).coerceAtLeast(0)); montar() },
+            botaoPequeno("+") { Prefs.setVolumeLigar(this, (volLigar + 1).coerceAtMost(volMax)); montar() },
+            botaoPequeno("Não mexer") { Prefs.setVolumeLigar(this, 0); montar() },
+        )
         if (s10) {
             secao("Assistente de voz (botão NAVI)")
             val fa = Prefs.farolAssistente(this)

@@ -111,6 +111,25 @@ object Midia {
         h.postDelayed({ if (serie == serieAtual) ppaPrimeiro(c.applicationContext) }, 3_000L)
     }
 
+    /**
+     * Ao ligar o carro o volume da música voltava para 15 e a voz da Central (mesmo canal) ficava baixa perto dela.
+     * Põe no volume escolhido (Prefs.volumeLigar). De novo aos 8 e 20 s: o sistema do rádio pode mexer depois de acordar.
+     */
+    fun volumeAoLigar(c: Context) {
+        val app = c.applicationContext
+        for (espera in listOf(1_500L, 8_000L, 20_000L)) h.postDelayed({
+            val alvo = Prefs.volumeLigar(app)
+            if (alvo <= 0 || AcordarReceiver.desligando(app)) return@postDelayed
+            try {
+                val am = app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+                val st = android.media.AudioManager.STREAM_MUSIC
+                val v = alvo.coerceAtMost(am.getStreamMaxVolume(st))
+                val antes = am.getStreamVolume(st)
+                if (antes != v) { am.setStreamVolume(st, v, 0); Diario.anotar("volume da música ao ligar: $antes -> $v") }
+            } catch (e: Exception) { Diario.anotar("volume da música: não mudou ($e)") }
+        }, espera)
+    }
+
     private fun ppaPrimeiro(c: Context) {
         if (AcordarReceiver.desligando(c) || !Portoes.precisaAcordar()) return
         val nome = PortaoGps.lugarAoLigar(c) ?: return
