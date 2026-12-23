@@ -168,7 +168,16 @@ object Prefs {
     fun esquecerNumerosLigar(c: Context) { if (sp(c).contains("numeros_ligar")) sp(c).edit().remove("numeros_ligar").apply() }
     fun continuarMusica(c: Context): Boolean = sp(c).getBoolean("continuar_musica", true)
     /** Volume da música (Android) ao ligar o carro; 0 = não mexer. Pedido do usuário 22/12/2026: 10 (o rádio voltava para 15). */
-    fun volumeLigar(c: Context): Int = sp(c).getInt("volume_ligar", 10)
+    /** 23/12/2026: padrão 10 -> 8 (pedido do usuário: com 10 a música ainda passava da voz). Quem estava no 10 vai para 8 uma vez. */
+    fun volumeLigar(c: Context): Int {
+        val p = sp(c)
+        if (!p.getBoolean("volume_ligar_8", false)) {
+            val e = p.edit().putBoolean("volume_ligar_8", true)
+            if (p.getInt("volume_ligar", 8) == 10) e.putInt("volume_ligar", 8)
+            e.apply()
+        }
+        return p.getInt("volume_ligar", 8)
+    }
     fun setVolumeLigar(c: Context, v: Int) = sp(c).edit().putInt("volume_ligar", v.coerceIn(0, 40)).apply()
     fun setContinuarMusica(c: Context, v: Boolean) = sp(c).edit().putBoolean("continuar_musica", v).apply()
     /** Rádio: estava tocando ao desligar? (app da música e se tocava) */

@@ -265,13 +265,6 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Vai para a tela inicial e abre o Waze pequeno por cima dela (voltar para a tela inicial depois escondia o Waze). */
-    private fun testarWazePequeno(escondido: Boolean) {
-        val app = applicationContext
-        startActivity(Intent(this, InicioActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ TelaDividida.abrirWazePequeno(app, escondido) }, 800)
-    }
-
     private fun paginaWaze(s10: Boolean) {
         secao("Abrir a rota no")
         val nav = Prefs.appNav(this)
@@ -286,13 +279,6 @@ class MainActivity : Activity() {
             texto("Os destinos (do celular, das mensagens ou do botão Destino) abrem o Waze na metade de cima da tela. " +
                 "A tela inicial da S10 se ajusta embaixo. Para fechar o Waze: botão de apps recentes e arrastar o Waze para o lado.")
             botao("Abrir o Waze em cima agora") { TelaDividida.abrirWaze(this) }
-            secao("Teste: Waze pequeno (sem rota)")
-            texto("Abre o Waze numa janelinha só para avisar radar e polícia. Depois mande um destino e veja se ele " +
-                "cresce para cima, fica pequeno ou fecha. Conte o que viu: o diário anota a hora de cada passo.")
-            linha(
-                botaoPequeno("Quadrado no canto") { testarWazePequeno(false) },
-                botaoPequeno("Tirinha na borda") { testarWazePequeno(true) },
-            )
             if (TelaDividida.resultado.isNotBlank()) texto("Último teste: " + TelaDividida.resultado)
             val uso = TelaDividida.temAcessoUso(this)
             botao((if (uso) "✓ " else "") + "Deixar a tela inicial saber quando o Waze fecha (Acesso ao uso)") {

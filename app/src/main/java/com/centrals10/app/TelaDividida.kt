@@ -59,7 +59,6 @@ object TelaDividida {
      * sem ele, vale "abriu pelo app e não foi dispensado".
      */
     fun navAberto(c: Context): Boolean {
-        if (pequeno) return false     // Waze na janelinha do teste: a tela da S10 continua inteira
         if (!temAcessoUso(c)) return abertoEm > 0 && !dispensado
         return try {
             val us = c.getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
@@ -106,44 +105,8 @@ object TelaDividida {
         true
     } catch (e: Exception) { Log.w(TAG, "$nome: $e"); false }
 
-    /**
-     * TESTE 23/12/2026 (pedido do usuário): Waze sem rota numa janelinha pequena, só para avisar radar/polícia.
-     * Dúvidas a responder no carro: 1) o Waze fala os avisos assim? 2) quando chega um destino, a janela cresce
-     * para os 40% de cima, fica pequena ou o Waze fecha? (na 0.25 mudar o tamanho do Waze aberto o fechava)
-     * [escondido] = só uma tirinha na borda direita (como o PPA ON); senão um quadrado no canto de cima.
-     */
-    @Volatile var pequeno = false
-    fun abrirWazePequeno(c: Context, escondido: Boolean): Boolean {
-        val i = c.packageManager.getLaunchIntentForPackage(PKG_WAZE)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: run {
-            resultado = "⚠️ Waze não está instalado"; return false
-        }
-        if (!flutuantePossivel(c)) { resultado = "⚠️ Este rádio não está com a janela flutuante ligada"; return false }
-        val m = c.resources.displayMetrics
-        val d = m.density
-        val lado = (220 * d).toInt()
-        val topo = barraStatus(c) + (8 * d).toInt()
-        val r = if (escondido) { val vis = (36 * d).toInt(); Rect(m.widthPixels - vis, topo, m.widthPixels - vis + lado, topo + lado) }
-                else Rect(m.widthPixels - lado - (8 * d).toInt(), topo, m.widthPixels - (8 * d).toInt(), topo + lado)
-        val o = ActivityOptions.makeBasic()
-        o.setLaunchBounds(r)
-        chamar(o, "setLaunchWindowingMode", MODO_FLUTUANTE)
-        val qual = if (escondido) "tirinha na borda" else "quadrado no canto"
-        return try {
-            c.startActivity(i, o.toBundle())
-            pequeno = true
-            resultado = "Waze pequeno ($qual). Ande perto de um radar e depois mande um destino."
-            Diario.anotar("waze pequeno: aberto ($qual, ${r.width()}x${r.height()} px)")
-            true
-        } catch (e: Exception) {
-            resultado = "⚠️ Não abriu o Waze pequeno: ${e.message}"
-            Diario.anotar("waze pequeno: não abriu ($e)")
-            false
-        }
-    }
-
     /** Abre o Waze numa janela na parte de cima da tela (ou em tela dividida). */
     fun abrirWaze(c: Context, intentWaze: Intent? = null): Boolean {
-        if (pequeno) { pequeno = false; Diario.anotar("waze pequeno: chegou ${if (intentWaze != null) "um destino" else "pedido do Waze"}, pedindo a janela de cima (40%)") }
         val i = (intentWaze ?: c.packageManager.getLaunchIntentForPackage(PKG_WAZE) ?: run {
             resultado = "⚠️ Waze não está instalado"; return false
         }).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
