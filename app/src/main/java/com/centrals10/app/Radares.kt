@@ -84,13 +84,18 @@ object Radares {
             if (r.direcao != null && diferenca(r.direcao, rumo) > 60) continue                      // radar do outro sentido
             if (agora - (avisados[r] ?: 0L) < 5 * 60_000L) continue
             val acima = r.limite != null && kmh > r.limite + 3
-            if (Prefs.radarModo(c) == Prefs.RADAR_ACIMA && !acima) continue
             avisados[r] = agora
+            if (Prefs.radarModo(c) == Prefs.RADAR_ACIMA && !acima) {
+                // 23/12/2026: em Ponta Grossa "não avisou nenhuma vez" e o diário não dizia nada: anota mesmo sem avisar.
+                Diario.anotar("radar a ${d.toInt()} m: limite ${r.limite ?: "?"}, você a ${kmh.toInt()} km/h (dentro do limite: sem aviso)")
+                continue
+            }
             val texto = when {
                 acima -> "Radar à frente! Limite ${r.limite}, você está a ${kmh.toInt()}."
                 r.limite != null -> "Radar à frente, limite ${r.limite}."
                 else -> "Radar à frente."
             }
+            Diario.anotar("radar a ${d.toInt()} m: limite ${r.limite ?: "?"}, você a ${kmh.toInt()} km/h, avisou")
             Voz.falar(c, texto)
             Pilulas.mostrar(c, Pilulas.Aviso("Radar a ${(d / 10).toInt() * 10} m", texto,
                 if (acima) Pilulas.Nivel.PERIGO else Pilulas.Nivel.ATENCAO, "radar", fixo = false, grupo = "radar", segundos = 12))
@@ -106,7 +111,8 @@ object Radares {
             centroLat = j.getDouble("lat"); centroLon = j.getDouble("lon"); baixadoEm = j.getLong("hora")
             lista = ler(j.getJSONArray("lista"))
             situacao = "Radares: ${lista.size} na região (lista de ${dias()})"
-        } catch (_: Exception) { }
+        } catch (_: Exception) { situacao = "Radares: nenhuma lista guardada ainda" }
+        Diario.anotar(situacao.replace("Radares:", "radares:"))
     }
 
     private fun dias(): String {
@@ -170,9 +176,11 @@ object Radares {
                 arquivo(c).writeText(j.toString())
                 lista = ler(saida); centroLat = lat; centroLon = lon; baixadoEm = System.currentTimeMillis()
                 situacao = "Radares: ${lista.size} na região (lista de hoje)"
+                Diario.anotar("radares: lista baixada, ${lista.size} na região")
             } catch (e: Exception) {
                 Log.w(TAG, "radares: $e")
                 situacao = "Radares: não consegui baixar (${e.message}). Tento de novo depois."
+                Diario.anotar("radares: não consegui baixar a lista (${e.message}); guardados: ${lista.size}")
                 if (lista.isEmpty()) { centroLat = lat; centroLon = lon }
                 baixadoEm = if (lista.isEmpty()) System.currentTimeMillis() - 7 * 86400_000L + 10 * 60_000L else baixadoEm
             } finally { baixando = false }
