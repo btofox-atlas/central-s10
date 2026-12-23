@@ -453,20 +453,7 @@ class MainActivity : Activity() {
             if (i != null) try { startActivityForResult(i, PEDIDO_FILTRO) } catch (_: Exception) { texto("Este rádio não deixou.") }
             else try { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) } catch (_: Exception) {}
         }
-        val campoNum = EditText(this).apply {
-            hint = "Números que podem ligar (ex.: 42 99999-9999)"; setText(Prefs.numerosLigar(this@MainActivity))
-            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
-            inputType = android.text.InputType.TYPE_CLASS_PHONE
-        }
-        raiz.addView(campoNum)
-        botaoPequeno("Salvar números") {
-            Prefs.setNumerosLigar(this, campoNum.text.toString().trim()); montar()
-        }.also { raiz.addView(it) }
-        val atende = Chamada.podeAtender(this)
-        botao((if (atende) "✓ " else "") + "Deixar a Central atender as ligações permitidas") {
-            if (!atende) requestPermissions(arrayOf(Manifest.permission.ANSWER_PHONE_CALLS), 33)
-        }
-        texto(if (filtro) "Toda ligação que chega no chip é recusada sem tocar, menos a dos números acima (aparece Atender/Recusar)." +
+        texto(if (filtro) "Toda ligação que chega no chip é recusada sem tocar (o rádio não passa o som da ligação do chip)." +
                 " As do celular pelo Bluetooth continuam normais." +
                 " Para desligar: Apps padrão > App de identificação de chamadas > Nenhum."
               else "O rádio vai perguntar se a Central pode ser o app de identificação de chamadas: toque em permitir.")
