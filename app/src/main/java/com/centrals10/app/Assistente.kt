@@ -448,6 +448,8 @@ object Assistente {
     fun perguntarPortao(c: Context, qual: String, saida: Boolean = false) = h.post {
         val app = c.applicationContext
         if (janela != null) return@post   // assistente já aberto: não atrapalha
+        // Acabou de abrir este portão e ainda vai perguntar se fecha: abrir de novo apertaria a mesma cena (fecharia).
+        if (fecharQual == qual) { Diario.anotar("portão pelo GPS: ${nomePortao(qual)} já foi aberto, não pergunta de novo"); return@post }
         if (!Ditado.temMicrofone(app) || !SpeechRecognizer.isRecognitionAvailable(app)) {
             Pilulas.mostrar(app, Pilulas.Aviso(textoPergunta(qual, saida), "", Pilulas.Nivel.OK, icone = "casa", fixo = true, grupo = GRUPO_PERGUNTA,
                 acoes = listOf(Pilulas.Acao("Abrir", true) { executarPortao(app, qual); esperarFechar(app, qual) })))

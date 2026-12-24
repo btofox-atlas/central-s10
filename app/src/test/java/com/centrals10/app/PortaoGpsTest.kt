@@ -20,6 +20,19 @@ class PortaoGpsTest {
         assertFalse(PortaoGps.decidirSaida(false, 20.0, true, 50.0))   // não ligou perto do lugar
     }
 
+    @Test fun variosAvisosDeLigarSaoUmaPartida() {
+        val p = Partidas()
+        p.desligou(); p.desligou(); p.desligou()   // DO_SHUTDOWN, ACC_OFF, DO_SLEEP
+        p.ligou(); assertEquals(1, p.numero)       // DO_WAKEUP
+        p.ligou(); p.ligou(); assertEquals(1, p.numero)   // ACC_ON e DO_WAKEUP_DOFUN: mesma partida
+        p.desligou(); p.ligou(); assertEquals(2, p.numero)
+    }
+
+    @Test fun ligarSemTerVistoDesligarNaoRecomeca() {
+        val p = Partidas()   // app recém-aberto (rádio reiniciou)
+        p.ligou(); p.ligou(); assertEquals(0, p.numero)
+    }
+
     @Test fun ligarEmCasaNaoPergunta() {
         // acabou de ligar, já em casa: não sabe se veio de longe -> não pergunta
         assertEquals(false to false, PortaoGps.decidir(null, 20.0, 10.0))

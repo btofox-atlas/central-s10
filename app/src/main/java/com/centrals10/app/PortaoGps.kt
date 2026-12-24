@@ -51,7 +51,7 @@ object PortaoGps {
     /** Saída: lugar onde o carro foi ligado -> posição de partida (lat, lon). Sai da lista ao perguntar ou ao se afastar. */
     private val saida = HashMap<String, Pair<Double, Double>>()
     /** Chave ligada de novo com o processo ainda vivo: recomeça como se tivesse acabado de ligar. */
-    private var ligadaVista = 0L
+    private var partidaVista = 0
 
     fun iniciar(c: Context) {
         if (app != null) return
@@ -151,10 +151,10 @@ object PortaoGps {
             Diario.anotar("portão pelo GPS: " + if (motivo == "ok") "vigiando " + COM_PORTAO.filter { Prefs.lugar(c, it)?.lat != null } else motivo)
         }
         if (motivo != "ok") return
-        if (AcordarReceiver.ligouEm != ligadaVista) {
-            // A chave foi ligada de novo sem o rádio ter fechado o app: nova partida.
-            if (ligadaVista != 0L) { armado.clear(); saida.clear() }
-            ligadaVista = AcordarReceiver.ligouEm
+        if (AcordarReceiver.partidas.numero != partidaVista) {
+            // A chave foi desligada e ligada de novo sem o rádio ter fechado o app: nova partida.
+            armado.clear(); saida.clear()
+            partidaVista = AcordarReceiver.partidas.numero
         }
         if (AcordarReceiver.desligando(c)) return
         val ruim = l.hasAccuracy() && l.accuracy > PRECISAO_PERGUNTA

@@ -22,6 +22,8 @@ class AcordarReceiver : BroadcastReceiver() {
         val ACOES = listOf(P + "DO_WAKEUP", P + "DO_WAKEUP_DOFUN", P + "ACC_ON", P + "ACC_OFF", P + "DO_SLEEP", P + "DO_SHUTDOWN")
         /** Hora (elapsedRealtime) do último "chave ligada": o rádio reabre o app pelo ícone uns segundos depois. */
         @Volatile var ligouEm = 0L
+        /** Partidas do carro (ver [Partidas]). */
+        val partidas = Partidas()
         /** Hora do último "chave desligada"/"tela apagou": enquanto for depois de [ligouEm], o rádio está desligado. */
         @Volatile var desligouEm = 0L
         /** Logo depois de ligar a chave (ou de o app subir): o ícone aberto agora foi o rádio, não a pessoa. */
@@ -36,11 +38,13 @@ class AcordarReceiver : BroadcastReceiver() {
         fun marcar(c: Context, a: String?) {
             val agora = android.os.SystemClock.elapsedRealtime()
             if (ehLigar(a) || a == Intent.ACTION_SCREEN_ON) {
+                partidas.ligou()
                 if (ehLigar(a)) ligouEm = agora
                 c.getSharedPreferences("chave", 0).edit().putLong("ligou", agora).apply()
             }
             if (ehDesligar(a)) {
                 desligouEm = agora
+                if (a != Intent.ACTION_SCREEN_OFF) partidas.desligou()
                 if (a != Intent.ACTION_SCREEN_OFF) c.getSharedPreferences("chave", 0).edit().putLong("desligou", agora).apply()
                 if (a != Intent.ACTION_SCREEN_OFF) Assistente.aoDesligar(c)   // desligou com "Fechar o portão?" na tela = não fecha
             }
@@ -66,4 +70,16 @@ class AcordarReceiver : BroadcastReceiver() {
         fun ehDesligar(a: String?) = a == Intent.ACTION_SCREEN_OFF || a == P + "ACC_OFF" || a == P + "DO_SLEEP" || a == P + "DO_SHUTDOWN"
         fun ehLigar(a: String?) = a == P + "DO_WAKEUP" || a == P + "DO_WAKEUP_DOFUN" || a == P + "ACC_ON"
     }
+}
+
+/**
+ * Conta as partidas do carro. Ao ligar a chave o rádio manda até 3 avisos em ~20 s (DO_WAKEUP, ACC_ON, DO_WAKEUP_DOFUN):
+ * é UMA partida só. Só conta outra se a chave foi desligada no meio (24/12/2026: cada aviso repetia a pergunta do
+ * portão, e o portão de casa foi acionado 2 vezes em 18 s).
+ */
+class Partidas {
+    @Volatile var numero = 0; private set
+    private var desligada = false
+    @Synchronized fun ligou() { if (desligada) { desligada = false; numero++ } }
+    @Synchronized fun desligou() { desligada = true }
 }
